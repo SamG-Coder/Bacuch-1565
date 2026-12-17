@@ -2,12 +2,22 @@
 
 A medieval village in the Kingdom of Hungary, 1565, rendered in real time in the browser. The renderer is its own: WebGL2 with a Rust core compiled to WebAssembly. No Unity, no Unreal, no three.js.
 
-![The valley at dawn](screenshots/dolina.jpg)
+![The valley at dawn](screenshots/valley-morning.jpg)
 
 | | |
 |---|---|
-| ![The road after rain](screenshots/cesta.jpg) | ![Stone bridge](screenshots/most.jpg) |
-| ![Morning in the beech wood](screenshots/les.jpg) | ![A yard with a wagon](screenshots/dvor.jpg) |
+| ![The wooden church below the castle](screenshots/church.jpg) | ![Wheat field at the edge of the woods](screenshots/wheat-field.jpg) |
+| ![Beech wood in the afternoon](screenshots/woods.jpg) | ![Sun through the beeches](screenshots/beech-wood.jpg) |
+| ![Light on the forest floor](screenshots/forest-light.jpg) | ![Meadow under the trees](screenshots/meadow.jpg) |
+| ![A thatched roof up close](screenshots/thatch.jpg) | ![Houses of the village](screenshots/houses.jpg) |
+
+![The village and its roads](screenshots/village.jpg)
+
+![One day, from morning to night](screenshots/day-cycle.jpg)
+
+![Inside the houses and the inn](screenshots/interiors.jpg)
+
+Some of these pictures were upscaled with AI. Everything in them is rendered by the game in real time, in the browser.
 
 Bacúch is a real village in the Horehronie valley of central Slovakia. In 1565 it lay in Zvolen county, in the part of the Kingdom of Hungary the Habsburgs held. The terrain comes from a laser scan of the actual valley, and the mountains around it from satellite height data.
 
