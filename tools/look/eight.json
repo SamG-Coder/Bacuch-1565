@@ -1,0 +1,92 @@
+[
+ {
+  "id": "1-meadow",
+  "name": "Open meadow",
+  "eval": "await V([-230,H(-230,-172)+1.7,-172],[-214.7,H(-230,-172)+1.5,-184.9],60,'day')"
+ },
+ {
+  "id": "2-forest",
+  "name": "Forest interior",
+  "eval": "const q=R('lane',300),X=q.x+7,Z=q.z+4;await V([X,H(X,Z)+1.65,Z],[X+8,H(X+8,Z+6)+1.4,Z+6],66,'day')"
+ },
+ {
+  "id": "3-backlit",
+  "name": "Forest edge against the sun",
+  "eval": "const q=R('fieldway',318),a=2.82;await V([q.x,H(q.x,q.z)+1.65,q.z],[q.x+Math.cos(a)*12,H(q.x,q.z)+2.6,q.z+Math.sin(a)*12],64,'evening')"
+ },
+ {
+  "id": "4-alley",
+  "name": "Narrow way between fence and shed",
+  "eval": "await V([-88.3,H(-88.3,-268)+1.65,-268],[-88,H(-88,-250)+1.4,-250],64,'day')"
+ },
+ {
+  "id": "5-door",
+  "name": "Open door under the eaves",
+  "eval": "await V([-88.2,H(-88.2,-290)+1.65,-290],[-83.5,H(-83.5,-290.9)+1.5,-290.9],64,'day')"
+ },
+ {
+  "id": "6-yard",
+  "name": "Farmyard with a hay wain",
+  "eval": "await V([-70,H(-70,-247)+1.65,-247],[-80,H(-80,-256)+1.4,-256],64,'day')"
+ },
+ {
+  "id": "7-aerial",
+  "name": "Over village and hills",
+  "eval": "await V([-20,H(-20,-120)+75,-120],[-140,H(-140,-300),-300],60,'day')"
+ },
+ {
+  "id": "8-hills",
+  "name": "Far hills, low sun",
+  "eval": "await V([-10,H(-10,-120)+30,-120],[-140,H(-140,-300)+40,-300],64,'evening')"
+ },
+ {
+  "id": "a-floor",
+  "name": "Forest floor with sunflecks",
+  "eval": "const q=R('lane',280),X=q.x+7,Z=q.z+4;await V([X,H(X,Z)+1.65,Z],[X+2.2,H(X+2.2,Z+1.6),Z+1.6],58,'day')"
+ },
+ {
+  "id": "b-crowns",
+  "name": "Up into the crowns against the sun",
+  "eval": "const s=SK.skyState('day').sunDir;const q=R('lane',300),X=q.x+7,Z=q.z+4;await V([X,H(X,Z)+1.65,Z],[X+s[0]*10,H(X,Z)+1.65+s[1]*10,Z+s[2]*10],64,'day')"
+ },
+ {
+  "id": "c-street",
+  "name": "Village street, low sun",
+  "eval": "const q=R('lane',110),w=R('lane',98);await V([q.x,H(q.x,q.z)+1.65,q.z],[w.x,H(w.x,w.z)+1.3,w.z],64,'evening')"
+ },
+ {
+  "id": "d-valley",
+  "name": "Over the woods, low sun",
+  "eval": "await V([-140,H(-140,60)+70,60],[-330,H(-330,-60)+10,-60],60,'evening')"
+ },
+ {
+  "id": "e-shafts",
+  "name": "Between the trunks towards the afternoon sun",
+  "eval": "const s=SK.skyState('day').sunDir,q=R('lane',285),X=q.x+7,Z=q.z+4;await V([X,H(X,Z)+1.65,Z],[X+s[0]*10-s[2]*4,H(X,Z)+1.65+2.6,Z+s[2]*10+s[0]*4],64,'day')"
+ },
+ {
+  "id": "f-dusk",
+  "name": "Between the trunks towards the evening sun",
+  "eval": "const s=SK.skyState('evening').sunDir,q=R('lane',300),X=q.x+7,Z=q.z+4;await V([X,H(X,Z)+1.65,Z],[X+s[0]*10-s[2]*2,H(X,Z)+1.65+1.6,Z+s[2]*10+s[0]*2],64,'evening')"
+ },
+ {
+  "id": "g-mist",
+  "eval": "await V([-140,H(-140,60)+26,60],[-250,H(-250,-40)+2,-40],62,'morning')"
+ },
+ {
+  "id": "h-barn",
+  "eval": "const t=SK.models.list.find(t=>t.k.name==='barn1'),P=(x,y,z)=>SK.m4.transformPoint(t.m,[x,y,z]);await V(P(-5.2,1.9,-2.6),P(3.5,1.5,2.4),72,'evening')"
+ },
+ {
+  "id": "i-clouds",
+  "eval": "await V([-60,H(-60,-60)+95,-60],[-190,H(-190,-330),-330],66,'day')"
+ },
+ {
+  "id": "k-grass",
+  "eval": "await V([-222,H(-222,-176)+0.75,-176],[-216,H(-216,-181)+0.25,-181],58,'evening')"
+ },
+ {
+  "id": "l-turf",
+  "eval": "await V([-113,H(-113,-283)+1.5,-283],[-115.2,H(-115.2,-285)+0.05,-285],58,'day')"
+ }
+]

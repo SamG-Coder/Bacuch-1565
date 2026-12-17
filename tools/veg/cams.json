@@ -1,0 +1,42 @@
+[
+ {
+  "id": "slope",
+  "name": "Meadow slope by the village path",
+  "eval": "await V([-230,H(-230,-172)+1.7,-172],[-214.7,H(-230,-172)+1.5,-184.9],60,'day')"
+ },
+ {
+  "id": "overview",
+  "name": "Village with the hillside wood",
+  "eval": "await V([-118,null,-268],[-60,H(-118,-268)+.8,-262],60,'day')"
+ },
+ {
+  "id": "bridge",
+  "name": "Stone bridge with the wood behind",
+  "eval": "const b=SK.LAYOUT.bridge,a=b.along||0,S=SK.VB||[-17,5];const X=b.x+Math.cos(a)*S[0]-Math.sin(a)*S[1],Z=b.z+Math.sin(a)*S[0]+Math.cos(a)*S[1];await V([X,H(X,Z)+1.7,Z],[b.x,b.y+0.6,b.z],60,'day')"
+ },
+ {
+  "id": "forest",
+  "name": "Inside the wood",
+  "eval": "const q=R('lane',300),X=q.x+7,Z=q.z+4;await V([X,H(X,Z)+1.65,Z],[X+8,H(X+8,Z+6)+1.4,Z+6],66,'day')"
+ },
+ {
+  "id": "valley",
+  "name": "Over the village",
+  "eval": "await V([-20,H(-20,-120)+75,-120],[-140,H(-140,-300),-300],60,'day')"
+ },
+ {
+  "id": "shade",
+  "name": "House wall and tree side by side in the shade",
+  "eval": "await V([-70,H(-70,-247)+1.65,-247],[-80,H(-80,-256)+1.4,-256],64,'day')"
+ },
+ {
+  "id": "river",
+  "name": "River with the grassy bank",
+  "eval": "const P=SK.LAYOUT.river.points;let a=0,k=0;for(;k<P.length-2;k++){const l=Math.hypot(P[k+1][0]-P[k][0],P[k+1][1]-P[k][1]);if(a+l>130)break;a+=l}const p=P[k],q=P[k+1],L=Math.hypot(q[0]-p[0],q[1]-p[1])||1,dx=(q[0]-p[0])/L*1,dz=(q[1]-p[1])/L*1,X=p[0]+dx*(130-a)*1,Z=p[1]+dz*(130-a)*1;await V([X+dz*2.6,H(X+dz*2.6,Z-dx*2.6)+1.7,Z-dx*2.6],[X+dx*30,H(X,Z)+3.4,Z+dz*30],62,'day')"
+ },
+ {
+  "id": "river2",
+  "name": "River towards the hills",
+  "eval": "const P=SK.LAYOUT.river.points;let a=0,k=0;for(;k<P.length-2;k++){const l=Math.hypot(P[k+1][0]-P[k][0],P[k+1][1]-P[k][1]);if(a+l>200)break;a+=l}const p=P[k],q=P[k+1],L=Math.hypot(q[0]-p[0],q[1]-p[1])||1,dx=(q[0]-p[0])/L*-1,dz=(q[1]-p[1])/L*-1,X=p[0]+dx*(200-a)*-1,Z=p[1]+dz*(200-a)*-1;await V([X+dz*2.6,H(X+dz*2.6,Z-dx*2.6)+1.7,Z-dx*2.6],[X+dx*30,H(X,Z)+3.4,Z+dz*30],62,'day')"
+ }
+]

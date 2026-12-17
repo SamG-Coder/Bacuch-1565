@@ -1,0 +1,27 @@
+{
+ "98": {
+  "view": "[70,null,175],[-30.0,24.5,128],50",
+  "hour": "day",
+  "what": "open meadow, path, far hills: the light target"
+ },
+ "11": {
+  "view": "[-134,null,184],[-100,SK.land.height(-100,174)+3,174],55",
+  "hour": "day",
+  "what": "half-timbered house on a village road"
+ },
+ "37": {
+  "view": "[-128,null,150],[-120,SK.land.height(-120,128)+1,128],66",
+  "hour": "day",
+  "what": "lane meets the green, fence, dust road"
+ },
+ "72": {
+  "view": "[-160,null,-335],[-204,SK.land.height(-204,-410)+16,-410],60",
+  "hour": "evening",
+  "what": "castle on its rock from below, evening (ours is our own design)"
+ },
+ "05": {
+  "view": "[180,null,-450],[150,SK.land.height(150,-440)+0,-440],62",
+  "hour": "day",
+  "what": "spruce wood floor with ferns and boulders"
+ }
+}

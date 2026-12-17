@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Real photographs</title>
+<style>body{margin:0;background:#1b1b1a;color:#ddd;font:500 14px/1.4 system-ui}main{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:10px}figure{margin:0;position:relative}img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}figcaption{position:absolute;left:0;top:0;background:#000b;padding:1px 6px}</style>
+<main id="m"></main>
+<script type="module">
+/* real photographs from Wikimedia Commons, looked at in the page: only numbers and the address of each are kept */
+import { measure } from './metrics.js';
+const api = (q) => fetch('https://commons.wikimedia.org/w/api.php?origin=*&format=json&' + new URLSearchParams(q)).then((r) => r.json());
+window.find = async (search, n = 30) => {
+  const r = await api({ action: 'query', generator: 'search', gsrsearch: search + ' filetype:bitmap', gsrnamespace: 6, gsrlimit: n, prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiurlwidth: 1280, iiextmetadatafilter: 'LicenseShortName' });
+  window.found = Object.values((r.query || {}).pages || {}).sort((a, b) => a.index - b.index).filter((p) => p.imageinfo && p.imageinfo[0].width > p.imageinfo[0].height * 1.2 && p.imageinfo[0].width < p.imageinfo[0].height * 2.2).map((p) => ({ title: p.title, page: p.imageinfo[0].descriptionurl, url: p.imageinfo[0].thumburl, licence: p.imageinfo[0].extmetadata?.LicenseShortName?.value }));
+  m.innerHTML = ''; found.forEach((f, i) => { const g = document.createElement('figure'); g.innerHTML = '<img crossorigin="anonymous"><figcaption>' + i + '</figcaption>'; g.firstChild.src = f.url; m.append(g); }); return found.map((f, i) => i + ' ' + f.title.slice(5, 60)).join('\n');
+};
+window.real = await fetch('real.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+window.keep = async (kind, ids) => {
+  const no = []; for (const i of ids) { const f = found[i]; if (real.some((x) => x.page === f.page)) continue;
+    try { const im = new Image(); im.crossOrigin = 'anonymous'; im.src = f.url; await im.decode(); const c = new OffscreenCanvas(im.naturalWidth, im.naturalHeight).getContext('2d'); c.drawImage(im, 0, 0); const M = measure(c.getImageData(0, 0, im.naturalWidth, im.naturalHeight).data, im.naturalWidth, im.naturalHeight); for (const k in M) M[k] = +M[k].toFixed(3); real.push({ kind, title: f.title, page: f.page, licence: f.licence, m: M }); } catch (e) { no.push(i + ' ' + e.message); } }
+  await fetch('save/real', { method: 'POST', body: JSON.stringify(real) }); return { n: real.filter((r) => r.kind === kind).length, no };
+};
+window.ready_ = true;
+</script>

@@ -1,0 +1,161 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; background: #14100b; color: #efe6d2; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+#stage { position: fixed; inset: 0; }
+#view { width: 100%; height: 100%; display: block; touch-action: none; }
+.aiming #view { cursor: none; }
+.orbiting #view { cursor: grab; }
+#dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: rgba(255,251,240,.92); box-shadow: 0 0 0 1px rgba(0,0,0,.42), 0 0 6px rgba(0,0,0,.35); pointer-events: none; display: none; }
+.aiming #dot { display: block; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid #e0b868; outline-offset: 3px; }
+kbd { font: 600 12px/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; display: inline-block; min-width: 22px; padding: 5px 6px 4px; margin-right: 8px; text-align: center; color: #2c1c10; background: #ecd9ab; border-radius: 2px; box-shadow: 0 0 0 1px rgba(20,12,6,.55), inset 0 -2px 0 rgba(110,72,30,.35); text-shadow: none; }
+/* a little dusk under the words, so that they read over snow-white plaster and over grass alike */
+#foot { position: absolute; inset: auto 0 0; height: 150px; pointer-events: none; background: linear-gradient(to top, rgba(14,9,4,.5), rgba(14,9,4,.2) 46%, transparent); }
+#caption { position: absolute; left: 30px; bottom: 24px; display: flex; align-items: center; gap: 14px; pointer-events: none; text-shadow: 0 1px 2px rgba(10,6,2,.85), 0 1px 14px rgba(10,6,2,.7); opacity: 0; transform: translateX(-8px); transition: opacity .5s ease, transform .5s ease; }
+#caption.on { opacity: 1; transform: none; }
+#plateRose { filter: drop-shadow(0 1px 3px rgba(10,6,2,.8)); flex: none; }
+#shotName { font-size: 25px; line-height: 1.15; }
+#caption .sub { font-size: 15px; font-style: italic; opacity: .82; margin-top: 1px; }
+#hourButton { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 400px; text-align: center; pointer-events: none; }
+#hourButton canvas { display: block; filter: drop-shadow(0 2px 8px rgba(10,6,2,.55)); }
+#hourButton::before { content: ""; position: absolute; left: 50%; top: 8px; width: 110px; height: 86px; margin-left: -55px; pointer-events: auto; }
+#hourName { display: block; margin-top: -8px; font-size: 14px; font-style: italic; text-shadow: 0 1px 2px rgba(10,6,2,.9), 0 1px 10px rgba(10,6,2,.8); }
+#hourButton:hover #hourName { color: #ffd98f; }
+#controls { position: absolute; right: 28px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
+#keys { display: flex; gap: 22px; }
+#keys button { font-size: 15px; display: flex; align-items: center; min-height: 32px; text-shadow: 0 1px 2px rgba(10,6,2,.9), 0 1px 10px rgba(10,6,2,.8); }
+#keys button:hover { color: #ffd98f; }
+#shots { display: none; gap: 2px; padding: 4px; background: rgba(24,15,8,.78); box-shadow: 0 0 0 1px rgba(227,184,98,.5); border-radius: 2px; }
+#shots.on { display: flex; }
+#shots button { width: 32px; height: 32px; font-size: 16px; border-radius: 1px; }
+#shots button:hover { background: rgba(236,217,171,.16); }
+#shots button[aria-pressed="true"] { background: #ecd9ab; color: #2c1c10; }
+/* on foot the words step back after a while and leave the valley alone */
+#foot, #controls, #hourButton, #compass { transition: opacity 1.2s ease; }
+.calm #controls, .calm #foot { opacity: 0; }
+.calm #caption.on { opacity: .0; }
+.calm #hourButton { opacity: 0; }
+.calm #controls:hover, .calm #controls:focus-within, .calm #hourButton:hover, .calm #hourButton:focus-visible { opacity: 1; }
+.calm #controls button, .calm #hourButton::before { pointer-events: auto; }
+.mapping #caption, .mapping #controls, .mapping #hourButton, .mapping #foot, .mapping #compass, .mapping #found, .mapping #dot { visibility: hidden; opacity: 0; transition: none; }
+.bare #caption, .bare #controls, .bare #hourButton, .bare #foot, .bare #dot { display: none; }
+@media (max-width: 1080px) { #caption { bottom: 112px; left: 20px; } #controls { bottom: 112px; right: 20px; } #foot { height: 210px; } }
+@media (max-width: 700px) { #hourButton { width: 280px; } #hourButton canvas { margin-left: -60px; } #keys { flex-direction: column; gap: 4px; align-items: flex-end; } #shotName { font-size: 21px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } }
+
+#compass { position: absolute; top: 16px; left: 50%; width: 620px; transform: translateX(-50%); pointer-events: none; text-align: center; }
+#compass canvas { display: block; }
+.aim { margin-top: -2px; font-size: 16px; font-style: italic; text-shadow: 0 1px 2px rgba(10,6,2,.9), 0 1px 10px rgba(10,6,2,.8); opacity: 0; transition: opacity .25s ease; }
+.aim.on { opacity: 1; }
+#found { position: absolute; top: 15%; left: 50%; width: min(600px, 86vw); transform: translate(-50%, -10px); text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 2px 26px rgba(0,0,0,.8); opacity: 0; transition: opacity .9s ease, transform .9s ease; pointer-events: none; }
+#found::before { content: ""; position: absolute; inset: -70px -190px -90px; z-index: -1; background: radial-gradient(closest-side, rgba(14,9,4,.42), rgba(14,9,4,.31) 28%, rgba(14,9,4,.14) 58%, rgba(14,9,4,.04) 80%, transparent); }
+#found.on { opacity: 1; transform: translate(-50%, 0); }
+#found canvas { display: block; margin: 0 auto 8px; transform: rotate(-60deg) scale(.6); transition: transform 1.5s cubic-bezier(.2,.8,.2,1); }
+#found.on canvas { transform: none; }
+#found .t { font-size: 40px; line-height: 1.15; }
+#found .rule { display: block; width: 230px; height: 1px; margin: 12px auto; background: linear-gradient(90deg, transparent, #e3b862, transparent); }
+#found .s { font-size: 18px; line-height: 1.5; }
+
+/* the map: a sheet on a dark table, the places in a narrow book beside it */
+#map { position: absolute; inset: 0; z-index: 3; visibility: hidden; opacity: 0; transition: opacity .28s ease, visibility .28s; background: radial-gradient(120% 100% at 40% 42%, rgba(52,34,18,.93), rgba(17,10,5,.97)); }
+#map.on { visibility: visible; opacity: 1; }
+#map > canvas { position: absolute; inset: 0; display: block; touch-action: none; cursor: grab; outline: none; transform: scale(.972); transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+#map.on > canvas { transform: none; }
+#map .wait { position: absolute; inset: 46% 316px auto 0; text-align: center; font-size: 19px; font-style: italic; color: #ecd9ab; }
+.ledger, #map .hints { display: none !important; }      /* the map alone, full screen: names show under the hand */
+.ledger { position: absolute; top: 0; right: 0; bottom: 0; width: 316px; padding: 30px 24px 24px; display: flex; flex-direction: column; background: #1c110a; box-shadow: -1px 0 0 rgba(227,184,98,.35), -18px 0 40px rgba(8,4,1,.5); overflow: hidden; }
+.ledger h2 { font-size: 28px; font-weight: 600; line-height: 1.1; }
+.ledger .tally { margin: 4px 0 14px; font-size: 16px; font-style: italic; color: #d9c49a; }
+.ledger > canvas { flex: none; max-width: 100%; }
+.ledger ul { list-style: none; margin: 12px -10px 0; overflow-y: auto; flex: 0 1 auto; scrollbar-width: thin; scrollbar-color: rgba(236,217,171,.35) transparent; }
+.ledger li button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 4px 10px; font-size: 17px; text-align: left; border-radius: 2px; }
+.ledger li button:hover { background: rgba(236,217,171,.1); }
+.ledger li button[aria-pressed="true"] { background: #ecd9ab; color: #2c1c10; }
+.ledger li button[aria-pressed="true"] canvas { filter: brightness(.45); }
+.ledger li .not { color: #a8966f; font-style: italic; }
+.ledger .note { margin-top: auto; padding-top: 18px; }
+.ledger .note h3 { font-size: 21px; font-weight: 600; line-height: 1.2; }
+.ledger .note p { margin: 8px 0 14px; font-size: 16px; line-height: 1.5; color: #e6d7b6; }
+.ledger .note button { min-height: 40px; padding: 8px 16px; font-size: 16px; background: #8a2a1b; color: #fbeecb; border-radius: 2px; }
+.ledger .note button:hover { background: #a53524; }
+.shut { position: absolute; right: 18px; top: 20px; width: 44px; height: 44px; font-size: 32px; line-height: 1; color: #ecd9ab; }
+.shut:hover { color: #fff; }
+.hints { position: absolute; left: 0; right: 316px; bottom: 0; padding: 26px 0 11px; background: linear-gradient(to top, rgba(17,10,5,.92) 40%, transparent); display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 24px; font-size: 14px; color: #dccba3; pointer-events: none; text-shadow: 0 1px 3px rgba(10,6,2,.9); }
+@media (max-width: 900px) { .ledger { top: auto; left: 0; width: auto; max-height: 34vh; padding: 14px 18px; background: rgba(20,12,6,.86); } .ledger h2, .ledger > canvas, .hints { display: none; } .ledger .tally { margin: 0; } #map .wait { right: 0; } }
+@media (max-width: 700px) { #compass { width: 96vw; overflow: hidden; } #compass canvas { margin-left: calc(48vw - 310px); } #found .t { font-size: 30px; } }
+.bare #compass, .bare #found { display: none; }
+#loader { z-index: 5; }
+/* The loading screen: the valley itself, and at its foot what is being made and how far it is */
+#loader { position: absolute; inset: 0; overflow: hidden; background: #0d0a07; transition: opacity 1.2s ease, visibility 1.2s; }
+#loader.done { opacity: 0; visibility: hidden; }
+.loader-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.8s ease; }
+.loader-art.in { opacity: 1; }
+.loader-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(11,8,4,.62) 0%, rgba(11,8,4,.18) 9%, transparent 16%); }
+#loaderText { position: absolute; left: 28px; bottom: 20px; margin: 0; font-family: "Manrope", system-ui, sans-serif; font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: rgba(240,234,222,.78); }
+#loader #credits { position: absolute; right: 28px; left: auto; bottom: 20px; margin: 0; font-family: "Manrope", system-ui, sans-serif; font-size: 10px; font-weight: 500; color: rgba(240,234,222,.42); }
+.loader-track { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(240,234,222,.08); overflow: hidden; }
+#loaderBar { display: block; height: 100%; background: rgba(240,234,222,.7); transform-origin: 0 50%; transform: scaleX(0); transition: transform .7s ease; }
+@media (prefers-reduced-motion: reduce) { .loader-art { transition: opacity .4s; } }
+@font-face { font-family: "Manrope"; src: url("assets/fonts/manrope-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: block; }
+/* plain words and a plain bar, low on the picture */
+#credits { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 12px; line-height: 1.6; opacity: .55; padding: 0 20px; }
+
+/* what each step costs, for measuring (P) */
+#prof { position: absolute; left: 14px; top: 14px; margin: 0; padding: 10px 12px; z-index: 5; background: rgb(10 8 6 / .82); color: #e9dfcc; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; }
+#prof[hidden] { display: none; }
+
+/* THE MENU (98d). A painted leaf over the valley; every measure goes by the height of the leaf (--h), so that the writing always fits its parchment */
+@font-face { font-family: "Grenze Gotisch"; src: url("fonts/grenze-gotisch.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Texturina"; src: url("fonts/texturina.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+#menu { --h: max(93vh, 660px); --ink: #2a1a10; --pale: #6f5940; --red: #9c2c22; position: absolute; inset: 0; z-index: 50; overflow: hidden auto; scrollbar-width: none; color: var(--ink); font-family: "Texturina", "Iowan Old Style", Georgia, serif; font-size: calc(var(--h) * .0222); line-height: 1.25; background: linear-gradient(90deg, rgba(12,9,5,.12), rgba(12,9,5,.5)); }
+#menu[hidden] { display: none; } #menu::-webkit-scrollbar { display: none; }
+#menu.set { background: none; }
+.menuing:has(#menu:not(.set)) #view { filter: blur(5px) saturate(.8) brightness(.86); transform: scale(1.02); }
+#menu .leaf { position: relative; height: var(--h); aspect-ratio: 1765 / 2108; margin: 3.5vh max(3vw, 12px) 3.5vh auto; background: url("book/list-dvere.webp") center / 100% 100% no-repeat; filter: drop-shadow(0 6px 10px rgba(8,5,2,.5)) drop-shadow(0 22px 46px rgba(8,5,2,.5)); }
+#menu.set .leaf { background-image: url("book/list-nastavenia.webp"); }
+#menu .page { position: absolute; left: 16.6%; right: 22%; top: 8.8%; bottom: 27%; display: flex; flex-direction: column; }
+#menu.set .page { left: 22.2%; right: 17.8%; top: 8.8%; bottom: 27.2%; }
+#menu button { font: inherit; color: inherit; } #menu button:focus-visible, #menu .line:focus-visible { outline: none; }
+#menu header { text-align: center; }
+#menu h2 { font: 500 2.7em/1 "Grenze Gotisch", serif; letter-spacing: -.005em; } #menu h2::first-letter { color: var(--red); }
+#menu header p { margin-top: .5em; line-height: 1; color: var(--red); }
+/* the first letters, as in the leaf itself: the letter fills its painted field, stands on the line of the word and is written by the same hand, so that the word is read in one */
+#menu .begun { display: inline-block; white-space: nowrap; line-height: 1; }
+#menu .initial { position: relative; display: inline-block; line-height: 1; padding: 0 .1em 0 .12em; margin-right: .045em; }
+#menu .initial::before { content: ""; position: absolute; left: 0; right: 0; top: 0.069em; bottom: 0.069em; background: url("book/modra.webp") center / 100% 100%; }
+#menu .initial b { position: relative; font-weight: 500; background: url("book/zlato.webp") center / 5em; -webkit-background-clip: text; background-clip: text; color: transparent; filter: brightness(1.18) saturate(1.1) drop-shadow(0 .02em 0 rgba(30,10,6,.7)); }
+#menu .doors { margin: 1.85em 0 0; display: flex; flex-direction: column; gap: .5em; }
+#menu .door { display: flex; align-items: center; height: 1.72em; padding: 0 .5em; text-align: left; font: 500 1.5em/1 "Grenze Gotisch", serif; }
+#menu .door.on { color: #f9eac4; background: url("book/pas-kvet.webp") center / 100% 100% no-repeat; } #menu .door.on .rest { text-shadow: 0 1px 2px rgba(50,8,6,.7); }
+#menu .tabs { display: flex; justify-content: center; gap: 1em; margin: .5em 0 .6em; }
+#menu .tabs button { position: relative; padding: .28em .1em .42em; font: 500 1.5em/1 "Grenze Gotisch", serif; color: #8a7458; }
+#menu .tabs button:hover { color: var(--ink); } #menu .tabs .on { color: var(--ink); } #menu .tabs .on::first-letter { color: var(--red); }
+#menu .tabs .on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .3em; background: var(--red); clip-path: polygon(0 50%, 44% 42%, 50% 0, 56% 42%, 100% 50%, 56% 58%, 50% 100%, 44% 58%); }
+#menu .lines { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+#menu .line { display: flex; align-items: center; justify-content: space-between; min-height: 2.4em; padding: 0 .4em 0 .75em; }
+#menu .line.on { color: #f9eac4; border-image: url("book/pas.webp") 15 fill / 7px stretch; text-shadow: 0 1px 2px rgba(50,8,6,.6); }
+#menu .lines h3 { padding: .75em 0 .15em .62em; font: 500 1.35em/1.1 "Grenze Gotisch", serif; color: var(--red); }
+#menu .line.fixed { min-height: 1.78em; } #menu .line.fixed.on { color: var(--ink); border-image: none; text-shadow: none; }
+#menu .value { display: flex; align-items: center; justify-content: flex-end; flex: none; width: 51%; font-variant-numeric: lining-nums; }
+#menu .value .word { flex: 1; text-align: center; white-space: nowrap; } #menu .value.keys { color: var(--pale); padding-right: .4em; }
+#menu .step { position: relative; width: 2em; height: 2.2em; } #menu .step::before { content: ""; position: absolute; left: 50%; top: 50%; width: .5em; height: .78em; transform: translate(-50%, -50%); background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%, 26% 50%); } #menu .step.less::before { transform: translate(-50%, -50%) scaleX(-1); } #menu .step:hover { color: #ffcf6a; }
+#menu .line:not(.on) .step { color: var(--pale); }
+/* a measure: a stroke of the pen, and on it a lozenge of gold */
+#menu .bar { flex: 1; min-width: 0; height: 2.2em; margin: 0 0 0 .6em; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+#menu .bar + .word { flex: 0 0 4.1em; text-align: right; padding-right: .5em; }
+#menu .bar::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, currentColor var(--full, 50%), color-mix(in srgb, currentColor 34%, transparent) var(--full, 50%)); }
+#menu .bar::-webkit-slider-thumb { -webkit-appearance: none; width: .92em; height: 1.16em; margin-top: calc(-.58em + 1px); border: 0; border-radius: 0; background: linear-gradient(135deg, #f0cd7c, #b98532); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+#menu .bar { color: inherit; } #menu .bar::-moz-range-track { height: 2px; background: color-mix(in srgb, currentColor 34%, transparent); } #menu .bar::-moz-range-progress { height: 2px; background: currentColor; }
+#menu .bar::-moz-range-thumb { width: .92em; height: 1.16em; border: 0; border-radius: 0; background: #d9ab55; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+#menu .line:not(.on) .bar::-webkit-slider-thumb { background: linear-gradient(135deg, #b4432f, #7d2018); } #menu .line:not(.on) .bar::-moz-range-thumb { background: var(--red); }
+#menu .foot { margin-top: auto; padding: .6em .4em 0; display: flex; flex-direction: column; align-items: center; gap: .6em; }
+#menu .say { min-height: 2.7em; font-size: .92em; line-height: 1.35; text-align: center; text-wrap: balance; color: #4d3825; }
+#menu .again { display: grid; place-items: center; height: 2.3em; padding: 0 1.1em; line-height: 1; color: #f9eac4; border: 7px solid transparent; border-image: url("book/pas.webp") 15 fill / 7px stretch; } #menu .again[hidden] { visibility: hidden; } #menu .again:hover { filter: brightness(1.15); }
+/* on the bare margin under the painting, where readers wrote their notes */
+#menu .keys_ { position: absolute; left: 0; right: 0; top: 132%; display: flex; gap: 1.6em; justify-content: center; font-size: .86em; color: #5d4a35; white-space: nowrap; } #menu .keys_ b { font-weight: 600; color: var(--red); margin-right: .15em; }
+#menu .back { display: none; }
+.menuing #caption, .menuing #controls, .menuing #hourButton, .menuing #foot, .menuing #compass, .menuing #found, .menuing #dot { visibility: hidden; transition: none; }
+@media (max-width: 640px) and (orientation: portrait) { #menu { --h: 168vw; } #menu .leaf { margin: 4vh 0 0 -22vw; } #menu.set .leaf { margin-left: -29vw; } }
+@media (pointer: coarse) { #menu .keys_ span { display: none; } #menu .back { display: block; min-height: 44px; padding: 0 1em; font-size: 1.25em; color: var(--red); } #menu .keys_ { top: 121%; } }
+@media (max-height: 520px) { #menu .leaf { margin-top: 0; } #menu .doors { margin-top: 1.2em; } }

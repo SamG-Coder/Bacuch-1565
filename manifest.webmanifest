@@ -1,0 +1,1 @@
+{ "name": "Bacúch", "short_name": "Bacúch", "start_url": "./?profil=mobil", "display": "fullscreen", "orientation": "landscape", "background_color": "#14100b", "theme_color": "#14100b", "icons": [{ "src": "icons/ikona-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "icons/ikona-180.png", "sizes": "180x180", "type": "image/png" }] }

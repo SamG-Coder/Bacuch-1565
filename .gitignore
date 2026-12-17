@@ -1,0 +1,11 @@
+attic/
+assets/
+*-test.html
+.DS_Store
+rust/target/
+rust-light/target/
+tools/.shot-lock
+tools/.shot-queue/
+dev*.html
+__pycache__/
+shots-light/

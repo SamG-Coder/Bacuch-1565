@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Compared with KCD2 and with reality</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#15161a;color:#e6e4de;font:500 15px/1.45 system-ui,sans-serif}
+  header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding:14px 20px} h1{font-size:17px;margin:0 8px 0 0}
+  label{display:flex;gap:8px;align-items:center;color:#a5a39c} select,button{font:inherit;color:#e6e4de;background:#24262c;border:1px solid #3a3d45;border-radius:7px;padding:6px 10px;cursor:pointer}
+  button[aria-pressed=true]{background:#d9c48c;color:#15161a;border-color:#d9c48c} :focus-visible{outline:2px solid #d9c48c;outline-offset:2px}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;padding:0 20px 24px} @media(max-width:1000px){main{grid-template-columns:1fr}}
+  #stage{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:8px;background:#000;cursor:ew-resize;touch-action:none} #stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
+  #line{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none} .tag{position:absolute;top:10px;padding:3px 10px;border-radius:6px;background:#000b;font-size:13px;pointer-events:none}
+  #views{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px} #views button{padding:0;flex:0 0 150px;text-align:left;overflow:hidden;background:#1d1f24} #views img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover} #views span{display:flex;justify-content:space-between;gap:6px;padding:5px 8px;font-size:13px} #views button[aria-pressed=true]{background:#d9c48c}
+  aside h2{font-size:15px;margin:0 0 8px} .score{display:flex;gap:26px;margin-bottom:20px} .score b{display:block;font-size:34px;line-height:1.1} .score span{color:#a5a39c;font-size:13px}
+  ul{margin:0 0 20px;padding:0;list-style:none} li{padding:8px 0;border-top:1px solid #2b2d34} small{color:#a5a39c;display:block}
+</style></head><body>
+<header><h1>Porovnanie obrazu</h1>
+  <label>Our shot <select id="run"></select></label><label>Beside it <select id="ref"></select></label>
+  <div id="modes"></div></header>
+<main><section><div id="stage"><img id="b" alt=""><img id="a" alt=""><div id="line"></div><div class="tag" style="left:10px" id="ta"></div><div class="tag" style="right:10px" id="tb"></div></div><div id="views"></div></section>
+<aside><div class="score" id="score"></div><h2>Where we differ most</h2><ul id="rows"></ul><small id="note"></small></aside></main>
+<script type="module">
+const $ = (q) => document.getElementById(q), get = async (u) => (await fetch(u)).json();
+const rep = await get('/runs/report.json'), kcd = await get('/kcd.json');
+/* what each number means in plain words: [when ours is higher, when it is lower] */
+const SAY = { L2: ['The deepest shadow is lighter', 'The deepest shadow is darker'], L10: ['Shadows are lighter', 'Shadows are darker'], L25: ['Darker areas are lighter', 'Darker areas are darker'], L50: ['The picture is lighter overall', 'The picture is darker overall'], L75: ['Lighter areas are lighter', 'Lighter areas are darker'], L90: ['Lit places are lighter', 'Lit places are darker'], L98: ['The brightest places are brighter', 'The brightest places are duller'],
+  darkShare: ['More dark areas', 'Fewer dark areas'], lightShare: ['More light areas', 'Fewer light areas'], massing: ['Light and shade form larger masses', 'Light and shade are more scattered'], chroma50: ['Colours are richer', 'Colours are less rich'], chroma90: ['Strong colours are richer', 'Strong colours are weaker'], chroma99: ['The strongest colours are richer', 'The strongest colours are weaker'],
+  greenHueDark: ['Green in shade is cooler', 'Green in shade is yellower'], greenHueMid: ['Middle green is cooler', 'Middle green is yellower'], greenHueLight: ['Green in sun is cooler', 'Green in sun is yellower'], greenChromaDark: ['Green in shade is richer', 'Green in shade is less rich'], greenChromaMid: ['Middle green is richer', 'Middle green is less rich'], greenChromaLight: ['Green in sun is richer', 'Green in sun is less rich'], greenSpread: ['Greens vary more', 'Greens vary less'],
+  earthHue: ['Earth and wood are yellower', 'Earth and wood are redder'], earthChroma: ['Earth and wood are richer', 'Earth and wood are less rich'], shadeA: ['Shade is less green', 'Shade is greener'], shadeB: ['Shade is warmer', 'Shade is cooler'], airFar: ['The distance is hazier', 'The distance is clearer'], airNear: ['Air near the ground is hazier', 'Air near the ground is clearer'], airSide: ['The edges are hazier', 'The edges are clearer'], middleOverSides: ['The middle is lighter than the edges', 'The middle is darker than the edges'], nearL: ['The ground ahead is lighter', 'The ground ahead is darker'], upperL: ['The upper part is lighter', 'The upper part is darker'] };
+const say = (k, up) => SAY[k] ? SAY[k][up ? 0 : 1] : (up ? 'More fine detail' : 'Less fine detail') + ' (' + k.replace('detail', '') + ' px)';
+const MODES = { obraz: ['Picture', ''], svetlo: ['Light only', 'grayscale(1)'], farby: ['Colour only', 'saturate(2.6) blur(10px)'], hmoty: ['Large masses', 'blur(22px)'] };
+const runs = rep.runs.slice().reverse(), S = { run: runs[0].label, ref: '', view: rep.views[0].id, mode: 'obraz', at: 0.5 };
+const run = () => rep.runs.find((r) => r.label === S.run), view = () => rep.views.find((v) => v.id === S.view), shot = (l, v) => `/runs/${l}/${v}.png`, name = (l) => l === 'povodne' ? 'Original light' : l === runs[0].label ? 'Newest' : l;
+function refs() { const v = view(), o = runs.filter((r) => r.label !== S.run && r.views[v.id]).map((r) => [shot(r.label, v.id), name(r.label)]); if (v.near) o.push(['/ref/' + v.near, 'Your picture']); if (v.kind === 'woods') kcd.forEach((k, i) => o.push([k.f + (k.f.includes('/ugc/') ? '?imw=1600' : ''), 'KCD2, woods ' + (i + 1)])); return o; }
+function draw() {
+  if (!run().views[S.view]) S.view = rep.views.find((v) => run().views[v.id]).id; const v = view(), m = run().views[v.id], o = refs(); if (!o.some((q) => q[0] === S.ref)) S.ref = (o.find((q) => q[1].startsWith('KCD2')) || o[0] || [''])[0];
+  $('run').replaceChildren(...runs.map((r) => new Option(name(r.label), r.label, false, r.label === S.run))); $('ref').replaceChildren(...o.map(([u, n]) => new Option(n, u, false, u === S.ref)));
+  $('a').src = shot(S.run, v.id); $('b').src = S.ref; $('a').alt = 'Our shot: ' + v.name; $('b').alt = 'For comparison'; $('ta').textContent = name(S.run); $('tb').textContent = (o.find((q) => q[0] === S.ref) || ['', ''])[1];
+  for (const q of ['a', 'b']) $(q).style.filter = MODES[S.mode][1];
+  $('modes').replaceChildren(...Object.entries(MODES).map(([k, [n]]) => { const b = document.createElement('button'); b.textContent = n; b.style.marginRight = '6px'; b.setAttribute('aria-pressed', k === S.mode); b.onclick = () => { S.mode = k; draw(); }; return b; }));
+  $('views').replaceChildren(...rep.views.filter((q) => run().views[q.id]).map((q) => { const b = document.createElement('button'), i = new Image(), s = document.createElement('span'), x = document.createElement('i'); i.src = shot(S.run, q.id); i.alt = ''; i.loading = 'lazy'; x.textContent = run().views[q.id].own.score; x.style.fontStyle = 'normal'; s.append(q.name, x); b.append(i, s); b.setAttribute('aria-pressed', q.id === S.view); b.onclick = () => { S.view = q.id; draw(); }; return b; }));
+  const box = (n, t) => { const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = n; s.textContent = t; d.append(b, s); return d; };
+  $('score').replaceChildren(box(m.own.score, v.kind === 'woods' ? 'match with KCD2' : 'match with your pictures'), box(m.real.score, 'match with photographs'));
+  $('rows').replaceChildren(...m.own.rows.slice(0, 7).map((r) => { const l = document.createElement('li'), s = document.createElement('small'); s.textContent = `my ${(+r.ours).toFixed(1)}, predloha ${(+r.want).toFixed(1)}`; l.append(say(r.k, r.ours > r.want), s); return l; }));
+  $('note').textContent = 'Points run from 0 to 100. They measure light, colour and depth, not the shape of trees and houses. Deliberately richer colour lowers them.'; wipe();
+}
+function wipe() { $('a').style.clipPath = `inset(0 ${(1 - S.at) * 100}% 0 0)`; $('line').style.left = S.at * 100 + '%'; }
+$('stage').onpointermove = $('stage').onpointerdown = (e) => { const r = $('stage').getBoundingClientRect(); S.at = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); wipe(); };
+$('run').onchange = (e) => { S.run = e.target.value; draw(); }; $('ref').onchange = (e) => { S.ref = e.target.value; draw(); };
+draw();
+</script></body></html>

@@ -1,0 +1,27 @@
+/* Numbers of everything that grows and lies on the ground: the same kind as in 05e, kept apart so that two people can work at once. name: [value, least, most, what it does]; in a shader K_name.
+   Those marked "sown" decide where and how things stand: they are asked once, while the world is laid out (SK.sown), so to try another value load the page with it in the address: ?treeAges=0 */
+(() => { const SK = window.SK; SK.DESK_MORE = Object.assign(SK.DESK_MORE || {}, {
+  greenFloor: [1.0, 0.0, 1.0, 'how much of the shaded floor of a wood sorrel, ivy and seedlings cover (20-terrain, greenLayer)'],
+  treeAges: [1.0, 0.0, 1.0, 'sown: how far the trees of a wood differ in age: stout old ones, middling, slim young ones, some dead; 0 all of one build (25-forest)'],
+  treePairs: [0.20, 0.0, 0.5, 'sown: share of the trees that grew up close beside another, two or three from one spot, leaning apart; the place they left is a gap (25-forest)'],
+  barkOwn: [1.0, 0.0, 1.0, 'how far the skin of one stem differs from that of the next in light and tone: 1 fifteen parts in a hundred either way (25b, 27e)'],
+  barkDrawn: [1.0, 0.0, 1.0, 'the drawing on the smooth skin of beech and hornbeam: eyes where boughs were, wrinkles, runs of rain, crusts with an edge, all of them raised or sunk; 0 the soft blotches of before (25b, GLSL_SKIN; 27e)'],
+  barkTone: [0.60, 0.0, 1.0, 'colour of bark: 0 the grey of the photographs, 1 the warm grey brown it has in summer (25b, 27e)'],
+  barkSun: [0.80, 0.4, 1.0, 'how light the skin of beech and hornbeam is, 1 as photographed: in the sun it stood there like cream (25b, 27e)'],
+  barkMoss: [1.0, 0.0, 1.5, 'moss on the north side of stems and about their feet, in torn patches; 0 only between the roots, as before (25b)'],
+  barkLichen: [1.0, 0.0, 1.5, 'pale crusts of lichen on the plates of rough bark, most on old stems (25b)'],
+  barkWet: [1.0, 0.0, 1.0, 'how much darker and damper bark is toward the ground, up to the knee and here and there to the breast (25b, 27e)'],
+  poolLife: [0.85, 0.0, 1.0, 'sown: how far the floor of a wood follows the pools of sun (05f): herbs and grass where the sun falls, bare leaves where it never does; 0 only the crowns overhead count, as before (25-forest, lifeAt)'],
+  patches: [1.0, 0.0, 1.0, 'sown: one kind holds a patch of ground of two to six steps with a torn rim, and nearly every third patch lies quiet; 0 all kinds mixed at one grain, as before (02c)'],
+  foxgloves: [1.5, 0.0, 2.0, 'sown: families of two to five foxgloves of unequal height on the rims of the pools (27-plants)'],
+  litterLight: [0.80, 0.4, 1.2, 'how light last year\'s leaves are, 1 as before: in a pool of sun they went out to white (20-terrain, 27c)'],
+  litterTone: [0.85, 0.0, 1.0, 'how near their colour comes to the yellow brown of a dry leaf in summer; 0 the grey of the photographs, pink in the shade beside so much green (20-terrain, 27c)'],
+  sieve: [1.0, 0.0, 1.0, 'sown: blades that the ground will not bear are struck off the list before the card hears of them (26-groundcover); the picture is the same, 0 sends them all, as before'],
+  mast: [1.0, 0.0, 1.5, 'beech mast and spruce cones lying on the floor of the wood in drifts, drawn into the ground (20-terrain, mastLayer); 0 none'],
+  leafNear: [1.0, 0.0, 1.0, 'what a leaf shows at arm\'s length: the finest net of veins, a rim bitten by caterpillars and gone brown round the bite, blades that have begun to turn (27-plants); 0 as before'],
+  pathVerge: [1.0, 0.0, 1.0, 'sown: a broken hem of grass along the footpaths of a wood, thickest where light comes down (21-ground); 0 dead leaves right up to the trodden earth'],
+  deadTone: [0.50, 0.0, 1.0, 'the same for fallen logs, snags and stumps: 0 pinkish grey, as before (24-deadwood)'],
+  greyGround: [0.70, 0.0, 1.0, 'the bare grey ground and the slabs of a wood take the brown of its earth and its damp: 0 they stay pale and go out to white in every fleck of sun (20-terrain, 23-rocks)'],
+  sharp: [1.0, 0.0, 1.0, 'sown: pictures seen aslant are read along their length: 16 times for the grounds (05c), 8 for twigs and herbs (25b, 27-plants); 0 is 10 and 4, as before'],
+  mossShade: [1.0, 0.0, 1.0, 'sown: moss keeps out of the pools of sun, where it lay on the bare floor like green plates; 0 it lies anywhere (27-plants, 21-ground)'],
+}); SK.sown = (n) => { const m = typeof location !== 'undefined' && new RegExp('[?&]' + n + '=([0-9.]+)').exec(location.search); return m ? Number(m[1]) : SK.DESK_MORE[n][0]; }; })();

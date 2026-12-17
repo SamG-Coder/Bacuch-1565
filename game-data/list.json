@@ -1,0 +1,293 @@
+{
+ "left_out": [
+  "beech.bin"
+ ],
+ "files": [
+  {
+   "file": "trees_hero4.bin",
+   "bytes": 150099260,
+   "sha256": "150d128e0ac8fd08aff19be43d9c39a77a7e527560648bb9f497955c495d31ec",
+   "parts": [
+    "trees_hero4.bin.part1",
+    "trees_hero4.bin.part2",
+    "trees_hero4.bin.part3",
+    "trees_hero4.bin.part4"
+   ]
+  },
+  {
+   "file": "trees.bin",
+   "bytes": 118189236,
+   "sha256": "7764cca489c220b1619848c2b183ce77d16588596dc1bf96848f36c5d0282c3a",
+   "parts": [
+    "trees.bin.part1",
+    "trees.bin.part2",
+    "trees.bin.part3"
+   ]
+  },
+  {
+   "file": "floor.bin",
+   "bytes": 50163620,
+   "sha256": "30d3785f75a1a1c2a6ed60f1d960da5113407ef252ca0fd26da0c31fa7539260",
+   "parts": [
+    "floor.bin.part1",
+    "floor.bin.part2"
+   ]
+  },
+  {
+   "file": "stones.bin",
+   "bytes": 38227276,
+   "sha256": "f70a089c60ad5bf2bc65982196185e565c0f3430595e9d6bdb515c1561b0d0af",
+   "parts": [
+    "stones.bin"
+   ]
+  },
+  {
+   "file": "scans.bin",
+   "bytes": 34952952,
+   "sha256": "7c563197d578b927052c86d6787579324603cc29a6a65b11ac693c1b4041bed9",
+   "parts": [
+    "scans.bin"
+   ]
+  },
+  {
+   "file": "pack.js",
+   "bytes": 23500851,
+   "sha256": "82a594f4081fcea163da9f827454d6253bc35bccd0f4aaf33ac7ac9e8820e12b",
+   "parts": [
+    "pack.js"
+   ]
+  },
+  {
+   "file": "rocks_scanned.bin",
+   "bytes": 8845146,
+   "sha256": "062ad451412554eaf08dcb71359fbcd6a1e5b892981d2871063d15c3a6d0bbdd",
+   "parts": [
+    "rocks_scanned.bin"
+   ]
+  },
+  {
+   "file": "hory.bin",
+   "bytes": 3754628,
+   "sha256": "62d71869dbdba126c135be61e5479f04774ba7a0ed6706f3e9261e09682e85c5",
+   "parts": [
+    "hory.bin"
+   ]
+  },
+  {
+   "file": "hory2.bin",
+   "bytes": 8809144,
+   "sha256": "6e583c6903f1cca3643d836bfc3d9b27c4a0eac0bc54e4fbaf491f9027fdb08d",
+   "parts": [
+    "hory2.bin"
+   ]
+  },
+  {
+   "file": "flora.bin",
+   "bytes": 8296396,
+   "sha256": "3582f895c9302374ca9c452560726640222365d9a45bfb70b4627c66d322afb1",
+   "parts": [
+    "flora.bin"
+   ]
+  },
+  {
+   "file": "thatch_a.webp",
+   "bytes": 2713626,
+   "sha256": "7bb2abfe3090074ee0a0d2b3fb840d7302d8f673b183694c8a72a5620249fde9",
+   "parts": [
+    "thatch_a.webp"
+   ]
+  },
+  {
+   "file": "thatch_b.webp",
+   "bytes": 3265874,
+   "sha256": "ffa001d36f4ed359f48ef9614c04818b936d2aacf95c6b27315608996ed841ab",
+   "parts": [
+    "thatch_b.webp"
+   ]
+  },
+  {
+   "file": "slama_a.webp",
+   "bytes": 2771158,
+   "sha256": "9d202262f0b54e68e479d939c2dd647be57f6f12e72b17ff598a6839e9598906",
+   "parts": [
+    "slama_a.webp"
+   ]
+  },
+  {
+   "file": "slama_b.webp",
+   "bytes": 2065562,
+   "sha256": "2ea88c9b976504fd48622a875dd66230ba10005e7c423aaeca055bc6767e85f4",
+   "parts": [
+    "slama_b.webp"
+   ]
+  },
+  {
+   "file": "sky_morning.webp",
+   "bytes": 289146,
+   "sha256": "22d331cc31542b2e2a08c7a5b1be0826ef311b03a01408db65e7665e70972087",
+   "parts": [
+    "sky_morning.webp"
+   ]
+  },
+  {
+   "file": "sky_day.webp",
+   "bytes": 988680,
+   "sha256": "9f8b6a284e5d3ebd8b2cdf78daaac7695915e808948e44ee7f733d7e7d89e5b5",
+   "parts": [
+    "sky_day.webp"
+   ]
+  },
+  {
+   "file": "sky_evening.webp",
+   "bytes": 744246,
+   "sha256": "fe60aaf83f93976cf103db00427b4ba5aebf54c24e858ae6ecb7c7e5dbe5fa7a",
+   "parts": [
+    "sky_evening.webp"
+   ]
+  },
+  {
+   "file": "loading/road.jpg",
+   "bytes": 1484600,
+   "sha256": "26059220358bea83d58bbf3bfa244bd90c386e38e46f4ce39d58f721b81280f9",
+   "parts": [
+    "loading/road.jpg"
+   ]
+  },
+  {
+   "file": "loading/village.jpg",
+   "bytes": 1120049,
+   "sha256": "de9db45a658cad327b32d8786de5b6490ec3793e44ab257434d4a8800a67ecf1",
+   "parts": [
+    "loading/village.jpg"
+   ]
+  },
+  {
+   "file": "loading/wood.jpg",
+   "bytes": 979169,
+   "sha256": "73ef9620559e7172e18fd2082e2feee9351971203a22fddc9891455b38da952b",
+   "parts": [
+    "loading/wood.jpg"
+   ]
+  },
+  {
+   "file": "kostol/sv1.webp",
+   "bytes": 325534,
+   "sha256": "9c2658a530ab63e41d232d650452b9cf17e9478be88d6f8509aea335d084d617",
+   "parts": [
+    "kostol/sv1.webp"
+   ]
+  },
+  {
+   "file": "kostol/sv2.webp",
+   "bytes": 354482,
+   "sha256": "ba7dd3c07fe3f3cfc96646bd26da4050aa302ca1436f6c13eab2a4c8a6c81ea1",
+   "parts": [
+    "kostol/sv2.webp"
+   ]
+  },
+  {
+   "file": "kostol/sv3.webp",
+   "bytes": 335722,
+   "sha256": "6b0ea5307675e40347dc24eb7381ef296796d0f3b7c582716715a5da2b0c5f55",
+   "parts": [
+    "kostol/sv3.webp"
+   ]
+  },
+  {
+   "file": "kostol/sv4.webp",
+   "bytes": 336324,
+   "sha256": "a80ad6bbfda1346f395d8d25371b4821aa143eef54d4c44aa19a31a0e7024bf3",
+   "parts": [
+    "kostol/sv4.webp"
+   ]
+  },
+  {
+   "file": "kostol/chor.webp",
+   "bytes": 346738,
+   "sha256": "9915a61d9df3b2df4647687bfd991389fa65f380ed8bc750f02d5ed1d7cdb390",
+   "parts": [
+    "kostol/chor.webp"
+   ]
+  },
+  {
+   "file": "kostol/ruch.webp",
+   "bytes": 337348,
+   "sha256": "f83e88de2a4f7f1901f1fecca046c7850ac5629e0ce0de40553f79ecb25f2399",
+   "parts": [
+    "kostol/ruch.webp"
+   ]
+  },
+  {
+   "file": "kostol/strop.webp",
+   "bytes": 337332,
+   "sha256": "ebf82aa02cbdb4f7754fbdef25b46a14f5e5412fce72665291ef9f60eb702d1a",
+   "parts": [
+    "kostol/strop.webp"
+   ]
+  },
+  {
+   "file": "kostol/madona.webp",
+   "bytes": 336798,
+   "sha256": "6776e6b8ac386dd271f761902ec46d46f2301564cc5df122978ab80327cdc441",
+   "parts": [
+    "kostol/madona.webp"
+   ]
+  },
+  {
+   "file": "kostol/mikulas.webp",
+   "bytes": 315464,
+   "sha256": "fcb7d6704f8ae79bf673b4ddece156f0012c9217684047e141c550aae3ba5143",
+   "parts": [
+    "kostol/mikulas.webp"
+   ]
+  },
+  {
+   "file": "kostol/kridla.webp",
+   "bytes": 310114,
+   "sha256": "047234a51dd32d50c89c1d27e5713ebb3ccb0a4657d25a5fd1d253c87e390903",
+   "parts": [
+    "kostol/kridla.webp"
+   ]
+  },
+  {
+   "file": "kostol/kr1.webp",
+   "bytes": 217426,
+   "sha256": "e4d2fef6eb2432de75a391a9f783c114c56bb02fed98e5bb5df73be1bdaaf0af",
+   "parts": [
+    "kostol/kr1.webp"
+   ]
+  },
+  {
+   "file": "kostol/kr2.webp",
+   "bytes": 227410,
+   "sha256": "b2c5db25b27d3c4e96ab8cbef95022ea6d51fb55d14927b96668a201eb75b7a0",
+   "parts": [
+    "kostol/kr2.webp"
+   ]
+  },
+  {
+   "file": "kostol/rezby.webp",
+   "bytes": 151008,
+   "sha256": "a194fd602aeb0c7e383917685514fa08b91d56931a705483923cff5b7b17ed89",
+   "parts": [
+    "kostol/rezby.webp"
+   ]
+  },
+  {
+   "file": "fonts/manrope-latin-wght-normal.woff2",
+   "bytes": 24164,
+   "sha256": "892f5daf10eef55baa6a1ff136fcd2f63e67e5b88b85144974e5e7a9f74f2de6",
+   "parts": [
+    "fonts/manrope-latin-wght-normal.woff2"
+   ]
+  },
+  {
+   "file": "fonts/Manrope-OFL.txt",
+   "bytes": 4478,
+   "sha256": "58d49f25b2cacdfe83739d557ac9319c48bf3ed3e9e33b6678ddb972b475ce7c",
+   "parts": [
+    "fonts/Manrope-OFL.txt"
+   ]
+  }
+ ]
+}
