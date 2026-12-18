@@ -11,6 +11,21 @@
   const SK = window.SK;
   const N = 288, H = 32, CELLS = [0.72, 1.65, 3.5], TOP = 36, POW = 1.35, SOLID = 2.0;      /* three nets: one fine enough for a lane, an eave and a yard, one over the village and its fields, and one over the whole valley, where the woods are. They lie above each other in one volume */
 
+  /* SHEETS OF ONE VOLUME INTO ANOTHER, DRAWN. gl.copyTexSubImage3D does it in one call a sheet, and that is how it was done. But under Direct3D (Chrome and Edge on Windows, through ANGLE) each such call
+     holds the card and the page until the sheet has gone round by the processor: the 336 of the near net (07c) stopped everything for twelve seconds whenever that net was worked out anew, which is at the
+     first step one walks and every few steps after, and the 864 of each wide net did the same whenever the moving sun had been followed once round. A drawn copy is the same numbers, texel for texel,
+     and never leaves the card. w, h: the size of a sheet; n: how many; y: how far up in the volume they are laid */
+  let copier = null;
+  SK.copySheets = (gl, from, to, w, h, n, y) => {
+    if (!copier) copier = { p: new SK.Program(gl, SK.GLSL_FULLSCREEN_VS, `uniform highp sampler3D uFrom; uniform int uZ, uY; out vec4 outColor;
+void main(){ outColor = texelFetch(uFrom, ivec3(int(gl_FragCoord.x), int(gl_FragCoord.y) - uY, uZ), 0); }`, 'sheet-copy'), fbo: gl.createFramebuffer(), vao: gl.createVertexArray() };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, copier.fbo); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.viewport(0, y, w, h); gl.bindVertexArray(copier.vao);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.depthMask(false); gl.colorMask(true, true, true, true);
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_3D, from); const p = copier.p.use().set('uFrom', 15).set('uY', y);
+    for (let z = 0; z < n; z++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, to, 0, z); p.set('uZ', z); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0); gl.bindTexture(gl.TEXTURE_3D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null);
+  };
+
   /* a fourth net goes along with the eye (07c); it lies above the three in the same volume */
   const NEAR = SK.NEAR_NET = { N, H, M: 112, MH: 40, MC: 0.4, MY: 0.45, LAYERS: CELLS.length }, TALL = H * CELLS.length + NEAR.MH;
   const COMMON = `
@@ -213,7 +228,7 @@ void main(){
             { use('ground', FS_GROUND).set('uReach', 10).set('uSoFar', 11).set('uMore', n); on(10, gl.TEXTURE_3D, reach); on(11, gl.TEXTURE_3D, n ? world : null); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, floor, 0); gl.viewport(0, 0, N, N); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); off(); }
             yield* slices(() => { const p = use('gather' + dirs, FS_GATHER(dirs)).set('uRow', apart ? 0 : now.row).set('uSource', 10).set('uFloor', 11).set('uSky', 12).set('uSkyK', skyK).set('uFloorOpen', open).set('uReach', 13).set('uTrees', 14).set('uDark', SK.DARK || s.dark || [0.5, 0.85]).set('uTurn', n * 1.7); on(13, gl.TEXTURE_3D, reach); on(14, gl.TEXTURE_2D, now.trees); on(10, gl.TEXTURE_3D, source); on(11, gl.TEXTURE_2D, floor); on(12, gl.TEXTURE_CUBE_MAP, typeof cube === 'function' ? cube() : cube); return p; }, (z) => { for (let i = 0; i < 3; i++) to(i, apart ? keep.out : world, z + i * N); }, true, apart ? 0 : now.row);
           }
-          if (apart) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); const read = keep.read || (keep.read = gl.createFramebuffer()); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_3D, world); for (let z = 0; z < N * 3; z++) { gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, keep.out, 0, z); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, now.row, z, 0, 0, N, H); } gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_3D, null); leave(); yield 'net'; set(); }
+          if (apart) { off(); SK.copySheets(gl, keep.out, world, N, H, N * 3, now.row); leave(); yield 'net'; set(); }      /* drawn, not copyTexSubImage3D: see SK.copySheets */
         }
         leave(); if (!SK.daylight) { for (const t of [reach, source, floor]) gl.deleteTexture(t); gl.deleteFramebuffer(fbo); keep = null; }
       },
