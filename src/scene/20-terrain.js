@@ -1219,7 +1219,7 @@ void main(){
     update(ctx) { if (self.ground) self.ground.follow(ctx.camera.renderPos, ctx.sunDir, ctx.fresh, ctx.groundReady); },
     build(ctx) {
       const { gl, engine } = ctx, G = SK.GROUND, M = G.MAP, N = M.w;
-      const program = new SK.Program(gl, VS_PATCH(G), FS_LIT(G), 'terrain'), ground = SK.groundSheets = sheets(gl, G); self.ground = ground;
+      const program = new SK.Program(gl, VS_PATCH(G), FS_LIT(G), 'terrain'), ground = sheets(gl, G); self.ground = ground;
       ctx.groundReady = () => { SK.scans.bind(8, 9); for (const u of [14, 15]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } };
       const depth = new SK.Program(gl, VS_PATCH(G), 'in vec3 vPos; void main(){}', 'terrain-depth');
       const farProgram = new SK.Program(gl, VS_FAR, FS_FAR, 'far-hills');
@@ -1249,7 +1249,7 @@ void main(){
         bounds.push({ n, lo, hi, size: leaf * M.step * (1 << l) });
       }
       const REACH = [6.5, 13, 26, 52, 104, 208, 416, 1e6];
-      const data = new Float32Array(4 * 2048), mn = [0, 0, 0], mx = [0, 0, 0];
+      const data = new Float32Array(4 * 2048), mn = [0, 0, 0], mx = [0, 0, 0], sunSix = SK.m4.sixPlanes();
       let count = 0;
       const pick = (cam, planes, l, i, j) => {
         const b = bounds[l], k = j * b.n + i, s = b.size, x = M.x0 + i * s, z = M.z0 + j * s;
@@ -1288,7 +1288,7 @@ void main(){
         },
         drawShadow(frame, vp, index) {
           if (index < 1) return;
-          gather(frame.camPos, SK.m4.frustum(vp));
+          gather(frame.camPos, SK.m4.frustum(vp, sunSix));
           depth.use().set('uViewProj', vp).set('uCamPos', frame.camPos).set('uSink', index === 1 ? 0.12 : 0.4);
           G.bind(gl, depth);
           gl.drawElementsInstanced(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0, count);

@@ -559,7 +559,7 @@ vec3 sk_surfaceShadowed(SKSurface s, float shadow){
   if (roofed > 0.0) {
     /* asked for a step out of the surface, so a wall is lit by what stands before it and not by what is in it */
     vec3 at = s.P + s.Ng * 0.62 + vec3(0.0, 0.2, 0.0); SKWorld w = sk_world(at);
-    under_ = w.wood; float lee_ = sk_valley(s.P); vec3 toLight = s.thin > 0.05 ? s.N : normalize(s.N + 0.85 * (sk_open3 - s.Ng * length(sk_open3)) + s.Ng * 1e-3), E = sk_ambient(w, at, toLight) * sk_openOnce(w, at, toLight, sk_ambient(w, at, toLight)) * lee_ * mix(1.0, 1.18, (1.0 - smoothstep(0.3, 0.7, abs(s.Ng.y))) * step(s.thin, 0.01));      /* a wall looks out over the lit yard */
+    under_ = w.wood; float lee_ = sk_valley(s.P); vec3 toLight = s.thin > 0.05 ? s.N : normalize(s.N + 0.85 * (sk_open3 - s.Ng * length(sk_open3)) + s.Ng * 1e-3), amb_ = sk_ambient(w, at, toLight) /* asked once: written twice it is pasted into the program twice, and the Direct3D compiler takes seconds over each copy */, E = amb_ * sk_openOnce(w, at, toLight, amb_) * lee_ * mix(1.0, 1.18, (1.0 - smoothstep(0.3, 0.7, abs(s.Ng.y))) * step(s.thin, 0.01));      /* a wall looks out over the lit yard */
     /* what a timber wall gets in the shade: the sky over the yard, and from below the light the ground throws up, so the round of a log runs softly from pale to dim and not from white to black */
     if (sk_house > 0.0) { vec3 d_ = mix(s.Ng, s.N, 0.4); d_.y *= d_.y < 0.0 ? 0.35 : 0.8; d_ = normalize(d_ + s.Ng * 1e-3); vec3 e_ = sk_ambient(w, at, d_); walled_ = (e_ * 1.1 * sk_openOnce(w, at, d_, e_) + uSunColor * max(uSunDir.y, 0.0) * 0.3183 * vec3(0.20, 0.158, 0.110) * (0.5 - 0.5 * s.Ng.y) * sk_cloud(s.P) * K_houseBounce * sk_open) * lee_; }
     /* a leaf is lit from both its sides */

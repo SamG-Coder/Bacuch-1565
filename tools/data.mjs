@@ -8,15 +8,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), A = join(root, 'assets'), D = join(root, 'game-data'), LIST = join(D, 'list.json'), PART = 45 * 1024 * 1024;
-const FILES = ['trees_hero4.bin', 'trees.bin', 'floor.bin', 'stones.bin', 'scans.bin', 'pack.js', 'rocks_scanned.bin', 'hory.bin', 'hory2.bin', 'flora.bin',
-  'thatch_a.webp', 'thatch_b.webp', 'slama_a.webp', 'slama_b.webp', 'sky_morning.webp', 'sky_day.webp', 'sky_evening.webp',
+const FILES = ['trees_hero4.bin', 'floor.bin', 'stones.bin', 'scans.bin', 'pack.js', 'rocks_scanned.bin', 'hory2.bin', 'flora.bin',
+  'slama_a.webp', 'slama_b.webp', 'sky_morning.webp', 'sky_day.webp', 'sky_evening.webp',
   ...['road', 'village', 'wood'].map((n) => `loading/${n}.jpg`),
   ...['sv1', 'sv2', 'sv3', 'sv4', 'chor', 'ruch', 'strop', 'madona', 'mikulas', 'kridla', 'kr1', 'kr2', 'rezby'].map((n) => `kostol/${n}.webp`),
   'fonts/manrope-latin-wght-normal.woff2', 'fonts/Manrope-OFL.txt'];
 // Not in git: scanned young beeches under a licence that does not allow sharing. The game runs without them.
 const LEFT_OUT = ['beech.bin'];
 const sha = (b) => createHash('sha256').update(b).digest('hex'), put = (f, b) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, b); };
-const whole = (e) => { const b = Buffer.concat(e.parts.map((p) => readFileSync(join(D, p)))); if (b.length !== e.bytes || sha(b) !== e.sha256) throw new Error(`game-data: ${e.file} is damaged`); return b; };
+const whole = (e) => { const b = Buffer.concat(e.parts.map((p) => readFileSync(join(D, p)))); if (b.length !== e.bytes || sha(b) !== e.sha256) throw new Error(`game-data: ${e.file} is damaged` + (b.includes('\r\n') && sha(Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) === e.sha256 ? ': git has changed its line endings (core.autocrlf). .gitattributes forbids that; delete the file in game-data/ and run: git checkout -- game-data' : '')); return b; };
 const what = process.argv[2];
 
 if (what === 'split') {

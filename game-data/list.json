@@ -15,16 +15,6 @@
    ]
   },
   {
-   "file": "trees.bin",
-   "bytes": 118189236,
-   "sha256": "7764cca489c220b1619848c2b183ce77d16588596dc1bf96848f36c5d0282c3a",
-   "parts": [
-    "trees.bin.part1",
-    "trees.bin.part2",
-    "trees.bin.part3"
-   ]
-  },
-  {
    "file": "floor.bin",
    "bytes": 50163620,
    "sha256": "30d3785f75a1a1c2a6ed60f1d960da5113407ef252ca0fd26da0c31fa7539260",
@@ -66,14 +56,6 @@
    ]
   },
   {
-   "file": "hory.bin",
-   "bytes": 3754628,
-   "sha256": "62d71869dbdba126c135be61e5479f04774ba7a0ed6706f3e9261e09682e85c5",
-   "parts": [
-    "hory.bin"
-   ]
-  },
-  {
    "file": "hory2.bin",
    "bytes": 8809144,
    "sha256": "6e583c6903f1cca3643d836bfc3d9b27c4a0eac0bc54e4fbaf491f9027fdb08d",
@@ -87,22 +69,6 @@
    "sha256": "3582f895c9302374ca9c452560726640222365d9a45bfb70b4627c66d322afb1",
    "parts": [
     "flora.bin"
-   ]
-  },
-  {
-   "file": "thatch_a.webp",
-   "bytes": 2713626,
-   "sha256": "7bb2abfe3090074ee0a0d2b3fb840d7302d8f673b183694c8a72a5620249fde9",
-   "parts": [
-    "thatch_a.webp"
-   ]
-  },
-  {
-   "file": "thatch_b.webp",
-   "bytes": 3265874,
-   "sha256": "ffa001d36f4ed359f48ef9614c04818b936d2aacf95c6b27315608996ed841ab",
-   "parts": [
-    "thatch_b.webp"
    ]
   },
   {

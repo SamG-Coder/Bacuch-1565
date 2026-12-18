@@ -128,12 +128,13 @@ void main(){ if (vLeaf > 0.5 && (gone(vUv, lod_(vUv), -0.5) || vHigh > 1.8 && sk
       /* The sun's list: every plant within the reach of this map, whatever the eye looks at, each at the level the eye would give it from where it stands.
          It was the eye's list, and a pole behind one's back cast its shade only while one looked its way: in one map it stood, in the next it was gone */
       const sunKeys = ['', '', ''];
+      const six = SK.m4.sixPlanes(), sunSix = SK.m4.sixPlanes();
       const gatherSun = (frame, vp, index) => {
         const cam = frame.camPos, key = [vp[12], vp[13], vp[14]].map((v) => v.toFixed(3)).join() + Math.round(cam[0] / 0.5) + ',' + Math.round(cam[2] / 0.5); if (key === sunKeys[index]) return; sunKeys[index] = key;
-        const planes = SK.m4.frustum(vp), R = Math.ceil(RING / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL); for (const p of plants) for (const l of p.levels) l.sun.n = 0;
+        const planes = SK.m4.frustum(vp, sunSix), R = Math.ceil(RING / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL); for (const p of plants) for (const l of p.levels) l.sun.n = 0;
         for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
           const x = i * CELL, z = j * CELL, flat = Math.hypot(Math.max(x - cam[0], 0, cam[0] - x - CELL), Math.max(z - cam[2], 0, cam[2] - z - CELL)); if (flat > RING || Math.abs(x) > 600 || Math.abs(z) > 600) continue; const k = (i + 512) * 1024 + j + 512; let c = cells.get(k); if (!c) cells.set(k, (c = lay(i, j))); if (!c.length) continue;
-          const y = c[1]; if (!SK.m4.visible(planes, [x - 4, y - 3, z - 4], [x + CELL + 4, y + (c.old ? 46 : 18), z + CELL + 4])) continue;
+          const y = c[1]; if (!SK.m4.visibleBox(planes, x - 4, y - 3, z - 4, x + CELL + 4, y + (c.old ? 46 : 18), z + CELL + 4)) continue;
           for (let q = 0; q < c.length; q += STRIDE) { const p = plants[c[q + 7]], d = Math.hypot(c[q] - cam[0], c[q + 1] + (p.big ? 3 : 0.6) - cam[1], c[q + 2] - cam[2]), rk = c[q + 5], old = p.m.height > 20, end = (old ? FAR * 1.35 : p.big ? FAR : p.m.height > 1.3 ? 74 : 40) * (0.72 + 0.28 * rk); if (d >= end) continue;
             const e0 = (old ? 24 : p.big ? 24 : p.m.height > 1.3 ? 14 : 6) * (0.9 + 0.2 * rk), e1 = (old ? 66 : p.big ? 54 : p.m.height > 1.3 ? 36 : 18) * (0.9 + 0.2 * rk), L = p.levels, lv = Math.max(index > 1 ? 1 : 0, d < e0 ? 0 : d < e1 ? 1 : 2);
             push(L[lv].sun, c, q, 1); }
@@ -141,10 +142,10 @@ void main(){ if (vLeaf > 0.5 && (gone(vUv, lod_(vUv), -0.5) || vHigh > 1.8 && sk
         for (const p of plants) for (const l of p.levels) if (l.sun.n) { gl.bindBuffer(gl.ARRAY_BUFFER, l.sun.inst); gl.bufferData(gl.ARRAY_BUFFER, l.sun.data.subarray(0, l.sun.n * STRIDE), gl.DYNAMIC_DRAW); }
       };
       const gather = (frame) => {
-        const cam = frame.camPos, planes = SK.m4.frustum(frame.viewProj), R = Math.ceil(RING / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL); for (const p of plants) for (const l of p.levels) l.n = 0;
+        const cam = frame.camPos, planes = SK.m4.frustum(frame.viewProj, six), R = Math.ceil(RING / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL); for (const p of plants) for (const l of p.levels) l.n = 0;
         for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
           const x = i * CELL, z = j * CELL, flat = Math.hypot(Math.max(x - cam[0], 0, cam[0] - x - CELL), Math.max(z - cam[2], 0, cam[2] - z - CELL)); if (flat > RING || Math.abs(x) > 600 || Math.abs(z) > 600) continue; const key = (i + 512) * 1024 + j + 512; let c = cells.get(key); if (!c) cells.set(key, (c = lay(i, j))); if (!c.length) continue;
-          const y = c[1], pad = (c.old ? 12 : 4) + flat * 0.04; if (flat > 14 && !(flat < 44 && c.old) && !SK.m4.visible(planes, [x - pad, y - 3, z - pad], [x + CELL + pad, y + (c.old ? 46 : 18), z + CELL + pad])) continue;
+          const y = c[1], pad = (c.old ? 12 : 4) + flat * 0.04; if (flat > 14 && !(flat < 44 && c.old) && !SK.m4.visibleBox(planes, x - pad, y - 3, z - pad, x + CELL + pad, y + (c.old ? 46 : 18), z + CELL + pad)) continue;
           for (let q = 0; q < c.length; q += STRIDE) { const p = plants[c[q + 7]], d = Math.hypot(c[q] - cam[0], c[q + 1] + (p.big ? 3 : 0.6) - cam[1], c[q + 2] - cam[2]), r = c[q + 5], old = p.m.height > 20, end = (old ? FAR * 1.35 : p.big ? FAR : p.m.height > 1.3 ? 74 : 40) * (0.72 + 0.28 * r); if (d >= end) continue;
             const ease = 1 - SK.smooth(end * 0.86, end, d), e0 = (old ? 24 : p.big ? 24 : p.m.height > 1.3 ? 14 : 6) * (0.9 + 0.2 * r), e1 = (old ? 66 : p.big ? 54 : p.m.height > 1.3 ? 36 : 18) * (0.9 + 0.2 * r), f0 = SK.smooth(e0 * 0.93, e0 * 1.07, d), f1 = SK.smooth(e1 * 0.92, e1 * 1.08, d), L = p.levels;
             if (f0 < 0.98) push(L[0], c, q, f0 > 0.02 ? 1 - f0 : 1); if (f0 > 0.02 && f1 < 0.98) push(L[1], c, q, f0 < 0.98 ? -f0 : f1 > 0.02 ? 1 - f1 : 1); if (f1 > 0.02) push(L[2], c, q, f1 < 0.98 ? -f1 : ease > 0.98 ? 1 : ease); }

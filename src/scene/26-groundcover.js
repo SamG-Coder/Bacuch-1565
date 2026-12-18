@@ -525,7 +525,7 @@ void main(){
       let p = passed.get(c); if (p && p.to >= k) return p; const from = p ? p.to : 0; if (asked > 60000 || (cfg.thin && !cfg.thin[c])) return null; asked += k - from; if (!p) { if (passed.size > 9000) passed.clear(); passed.set(c, (p = { to: 0, ids: [] })); }
       sieve(x, z, from, k, p.ids); p.to = k; return p;
     };
-    const min = [0, 0, 0], max = [0, 0, 0];
+    const min = [0, 0, 0], max = [0, 0, 0], sunSix = SK.m4.sixPlanes();
     let packed = 0, packedSun = 0;
     const EVERYWHERE = new Float32Array(16); EVERYWHERE[15] = 1;
     return {
@@ -534,7 +534,7 @@ void main(){
       gather(frame, sun, wide) { if (sun && !forSun) return 0;
         const { lists, data } = sun ? forSun : forEye, sheet_ = sun ? sunSheet : sheet; let quads = 0;
         const G = SK.GROUND, M = G.MAP, cam = frame.camPos, R = sun ? Math.min(cfg.range, cfg.casts) : cfg.range;
-        const planes = sun === 'all' ? null : sun ? SK.m4.frustum(sun) : wide || frame.planes;
+        const planes = sun === 'all' ? null : sun ? SK.m4.frustum(sun, sunSix) : wide || frame.planes;
         const nx = cells.nx, nz = cells.nz;
         const i0 = Math.max(0, Math.floor((cam[0] - R - M.x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((cam[0] + R - M.x0) / CELL));
         const j0 = Math.max(0, Math.floor((cam[2] - R - M.z0) / CELL)), j1 = Math.min(nz - 1, Math.floor((cam[2] + R - M.z0) / CELL));
