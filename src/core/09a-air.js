@@ -103,11 +103,13 @@ void main(){
     const make = () => { gl.activeTexture(gl.TEXTURE15); const t = SK.glx.texture(gl, { target: gl.TEXTURE_3D, internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, width: W, height: H, depth: D }); gl.bindTexture(gl.TEXTURE_3D, null); return t; };
     const all = Array.from({ length: ROWS }, (_, i) => gl.COLOR_ATTACHMENT0 + i);
     const through = (tex, p) => { for (let z = 0; z < D; z += ROWS) { for (let i = 0; i < ROWS; i++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, all[i], tex, 0, z + i); p.set('uFirst', z); gl.drawArrays(gl.TRIANGLES, 0, 3); } for (let i = 0; i < ROWS; i++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, all[i], null, 0, 0); };
+    const begin = () => { if (!boxes) { boxes = [make(), make()]; total = make(); fill = new SK.Program(gl, VS, FS_FILL(), 'air'); sum = new SK.Program(gl, VS, FS_SUM, 'air-sum'); fbo = gl.createFramebuffer(); } };
     return {
       get texture() { return total; },
+      early: begin,      /* its programs are made while the valley loads, not at the first picture (09-post) */
       run(frame, engine) {
         if (SK.noAir && ready) return;      /* for measuring what it costs */
-        if (!boxes) { boxes = [make(), make()]; total = make(); fill = new SK.Program(gl, VS, FS_FILL(), 'air'); sum = new SK.Program(gl, VS, FS_SUM, 'air-sum'); fbo = gl.createFramebuffer(); }
+        begin();
         const halton = (i, b) => { let f = 1, v = 0; while (i > 0) { f /= b; v += f * (i % b); i = Math.floor(i / b); } return v; }, k = (tick++ % 32) + 1, v = frame.view, ahead = [-v[2], -v[6], -v[10]], vp = frame.cleanViewProj || frame.viewProj;
         const next = 1 - turn; gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H); gl.drawBuffers(all);
         /* a cut: the first frame stands by itself, a few laid over it at once */

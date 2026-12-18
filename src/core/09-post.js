@@ -643,6 +643,7 @@ void main(){
   SK.createPost = (gl) => {
     const program = (fs, name) => new SK.Program(gl, SK.GLSL_FULLSCREEN_VS, fs, name);
     let ao = null, aoOwn = null, atrous = null, ownWas = false, ownRound = 0, atrousTurn = 0, halve = null, eight = null, fourth = null;
+    const corners = (own) => { if (!(own ? aoOwn : ao)) { if (own) { aoOwn = program(fsAO(true), 'ambient-occlusion-own'); atrous = program(FS_ATROUS, 'occlusion-atrous'); } else ao = program(fsAO(false), 'ambient-occlusion'); } if (!halve) { halve = program(FS_HALF, 'distance-half'); eight = program(FS_EIGHTH, 'distance-eighth'); fourth = program(FS_QUARTER, 'light-quarter'); } };
     const aoBlur = program(FS_AO_BLUR, 'occlusion-blur');
     const desk_ = (n) => SK.LIGHT.values[SK.LIGHT.names.indexOf(n)], HALO_ = () => desk_('leafHalo');
     const down = program(FS_DOWN, 'bloom-down');
@@ -721,6 +722,9 @@ void main(){
     };
 
     return {
+      /* The programs of the corner shade and of the air were made at the first picture, and the page stood still for five seconds while the driver compiled them. Made at the end of loading
+         instead, they are compiled beside everything else (99-main calls this before it waits for the shaders) */
+      early() { corners(desk_('ownCorner') > 0.5); if (!air) air = SK.createAir(gl); if (air.early) air.early(); },
       occlusion: () => seen,
       /* how far the eye has opened */
       eyeNow() { const a = new Float32Array(4); gl.bindFramebuffer(gl.FRAMEBUFFER, exposure[eye].fbo); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, a); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return a[0]; }, eyeSees() { const a = new Float32Array(4); gl.bindFramebuffer(gl.FRAMEBUFFER, exposure[eye].fbo); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, a); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return Array.from(a); },
@@ -753,7 +757,7 @@ void main(){
         if (reuseAO) { /* last frame's still stands */ } else if (frame.occlusion) {
           SK.m4.invert(invProj, frame.proj);
           const own = desk_('ownCorner') > 0.5;
-          if (!(own ? aoOwn : ao)) { if (own) { aoOwn = program(fsAO(true), 'ambient-occlusion-own'); atrous = program(FS_ATROUS, 'occlusion-atrous'); } else ao = program(fsAO(false), 'ambient-occlusion'); } if (!halve) { halve = program(FS_HALF, 'distance-half'); eight = program(FS_EIGHTH, 'distance-eighth'); fourth = program(FS_QUARTER, 'light-quarter'); }
+          corners(own);
           bind(8, scene.depth); into(half); halve.use().set('uDepth', 8).set('uDeep', [frame.proj[10], frame.proj[14]]); triangle();
           bind(13, half.tex); into(eighth); eight.use().set('uHalf', 13); triangle();
           bind(9, scene.color); into(quarter); fourth.use().set('uTex', 9); triangle(); bind(14, eighth.tex);
@@ -771,7 +775,7 @@ void main(){
           for (let u = 0; u < 8; u++) bind(u, null);
           seen.viewProj.set(frame.viewProj); seen.ready = true; seen.tex = aoA.tex;
         } else seen.ready = false;
-        mark('air'); if (!air) air = SK.createAir(gl);
+        mark('air'); if (!air) air = SK.createAir(gl);      /* both made already by early(), unless nobody called it */
         engine.lighting.bindTextures(engine.sky, null, engine.world); air.run(frame, engine); engine.lighting.unbindShadow(); for (let u = 0; u < 8; u++) bind(u, null);
         yield reuseAO ? 0.8 : 7; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.bindVertexArray(empty);
         mark('bloom'); down.use().set('uTex', 8);

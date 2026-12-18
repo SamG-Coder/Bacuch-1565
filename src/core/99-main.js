@@ -47,8 +47,10 @@
 
     await progress('Letting the light in', 0.97);
     if (SK.fetchPictures) await timed('tree pictures', SK.fetchPictures);
+    try { if (engine.early) engine.early(); } catch (err) { errors.push('early: ' + (err && err.message || err)); console.error(err); }
     await timed('shaders', async () => { for (const e of await SK.Program.settle(gl)) errors.push(String(e.message || e)); });
     try { await timed('world light: what stands where', () => engine.world.build(ctx, (x, z, size, F) => engine.roofs(x, z, size, F))); await timed('nooks', () => engine.nooks.build((...a) => engine.roofs(...a), SK.land.height, SK.models.list)); await timed('world light', () => { engine.world.cast(sky, engine.sky.cube, sky.skyK); engine.nooks.cast(sky, engine.sky.cube, sky.skyK); engine.finish(); }); } catch (err) { errors.push('world light: ' + (err && err.stack || err)); console.error(err); }
+    timings.warmed = await timed('warming', () => SK.Program.warmed());      /* Direct3D only: see 01-gl */
     timings.built = Math.round(performance.now());
     if (params.has('slow')) { engine.finish(); timings.uploaded = Math.round(performance.now()); }
 

@@ -606,6 +606,7 @@ void main(){
       render(frame) { for (const _ of engine.steps(frame)); engine.show(frame.time); },
       show(time) { return engine.prof.around('show', () => post.show(time, canvas.width, canvas.height)); },
       /* after a pause, in which the screen was drawn to: back to the plates, or to the scene */
+      early() { if (post.early) post.early(); },      /* what would otherwise be made at the first picture */
       again(plates) { gl.bindFramebuffer(gl.FRAMEBUFFER, plates ? targets.plateFbo : targets.msaa); gl.viewport(0, 0, size[0], size[1]); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); },
       /* The picture in pieces. Each yield says how much of the work (of about a hundred parts) lies behind it: between two
          pieces the screen may be drawn to, so that it never has to wait for a whole picture */

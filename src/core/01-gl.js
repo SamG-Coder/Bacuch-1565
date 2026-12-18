@@ -19,6 +19,75 @@ precision highp samplerCube;
   /* A program is only handed to the driver here. Nobody asks how it went until it is first used or until settle() at the end of
      loading: asking at once makes the driver finish one before it may start the next, and it can do several side by side */
   const born = [];
+  /* WARMING. Under Direct3D (Chrome and Edge on Windows, through ANGLE) a program is compiled at its link for its first output alone, on a thread of the driver's own. One that
+     writes several sheets at once is compiled a second time, whole, at its first draw: that one holds the card and everything that shares the card with the page, and no cache keeps
+     it. All of them fell on the first picture: terrain 6.6 s, ground-paint 10.8 s, 40 s in one piece (tools/shaderlab, 18 December 2026, RTX 5080).
+     So each such program is drawn with once, as soon as its link is through, into a 1x1 framebuffer with as many sheets as it writes, of the kinds it writes: the same work for the
+     card, but beside the loading and not after it, one program at a time, and the page never waits for it. The draw leaves no trace: whatever it binds it binds back, and the numbers
+     of the samplers go back to nought. tools/shaderlab/warm.html shows that it pays: 1.9 s at the warming draw, 2 ms at every draw after it.
+     Nowhere else is it done (?warm=1 does it anywhere, for trying; ?warm=0 nowhere) */
+  const warmth = { on: /[?&]warm=1/.test(location.search) || (/Direct3D/.test(SK.CARD || '') && !/[?&]warm=0/.test(location.search)), list: [], going: false, sheets: new Map(), spare: null, asked: [], done: 0, ms: 0 };
+  /* what a fragment shader writes: the kind of each output, in the order of their places (flags of #define, #ifdef and #ifndef are followed; anything cleverer is taken as it stands) */
+  const outputsOf = (src) => {
+    const flags = new Set(), open = [], live = [];
+    for (const line of src.replace(/\/\*[\s\S]*?\*\//g, ' ').split('\n')) {
+      const l = line.replace(/\/\/.*$/, '').trim(); let m;
+      if ((m = /^#\s*(ifdef|ifndef)\s+(\w+)/.exec(l))) { open.push(flags.has(m[2]) === (m[1] === 'ifdef')); continue; }
+      if (/^#\s*if\b/.test(l)) { open.push(true); continue; }
+      if (/^#\s*else\b/.test(l)) { if (open.length) open[open.length - 1] = !open[open.length - 1]; continue; }
+      if (/^#\s*endif\b/.test(l)) { open.pop(); continue; }
+      if (!open.every(Boolean)) continue;
+      if ((m = /^#\s*define\s+(\w+)/.exec(l))) flags.add(m[1]);
+      live.push(l);
+    }
+    const out = [], re = /layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*out\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)/g; let m;
+    for (const s = live.join('\n'); (m = re.exec(s));) out[Number(m[1])] = m[2][0] === 'u' ? 'u' : m[2][0] === 'i' ? 'i' : 'f';
+    for (let i = 0; i < out.length; i++) if (!out[i]) return [];      /* a gap in the places: not for warming */
+    return out;
+  };
+  const warmOne = (gl, q) => {
+    const p = q.program.p, kinds = q.kinds, N = kinds.length; if (!p || !gl.getProgramParameter(p, gl.LINK_STATUS) || N > gl.getParameter(gl.MAX_DRAW_BUFFERS)) return false;
+    const was = { draw: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), read: gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), program: gl.getParameter(gl.CURRENT_PROGRAM), vao: gl.getParameter(gl.VERTEX_ARRAY_BINDING), view: gl.getParameter(gl.VIEWPORT), ubo: gl.getParameter(gl.UNIFORM_BUFFER_BINDING), block: gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 0) };
+    let f = warmth.sheets.get(kinds.join(''));
+    if (!f) {
+      const tex = gl.getParameter(gl.TEXTURE_BINDING_2D); f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      kinds.forEach((k, i) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, k === 'u' ? gl.RGBA8UI : k === 'i' ? gl.RGBA8I : gl.RGBA8, 1, 1); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); });
+      gl.drawBuffers(kinds.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); gl.bindTexture(gl.TEXTURE_2D, tex); warmth.sheets.set(kinds.join(''), f);
+    } else gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    if (!was.block) { if (!warmth.spare) { warmth.spare = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, warmth.spare); gl.bufferData(gl.UNIFORM_BUFFER, 65536, gl.STATIC_DRAW); } gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, warmth.spare); }
+    gl.useProgram(p); gl.bindVertexArray(null); gl.viewport(0, 0, 1, 1);
+    /* two samplers of different kinds may not look at one unit: for this one draw each gets a unit of its own */
+    const lent = [], units = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS); let unit = 0;
+    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+      const u = gl.getActiveUniform(p, i); if (!u || !SAMPLERS.has(u.type)) continue; const loc = gl.getUniformLocation(p, u.name); if (!loc) continue;
+      const a = new Int32Array(u.size); for (let j = 0; j < u.size; j++) a[j] = unit++ % units; gl.uniform1iv(loc, a); lent.push([loc, u.size]);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (const [loc, size] of lent) gl.uniform1iv(loc, new Int32Array(size));
+    if (!was.block) gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, null); gl.bindBuffer(gl.UNIFORM_BUFFER, was.ubo);
+    gl.useProgram(was.program); gl.bindVertexArray(was.vao); gl.viewport(was.view[0], was.view[1], was.view[2], was.view[3]);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was.draw); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was.read);
+    return true;
+  };
+  let SAMPLERS = null;
+  const warmStep = () => {
+    const q = warmth.list[0]; if (!q) { warmth.going = false; for (const r of warmth.asked.splice(0)) r(warmth.done); return; }
+    const gl = q.program.gl, ext = gl.getExtension('KHR_parallel_shader_compile'), next = (ms) => setTimeout(warmStep, ms);
+    if (gl.isContextLost() || !ext) { warmth.list.length = 0; return next(0); }
+    if (q.fence) {      /* the card is still at the last one: asked without waiting */
+      const r = gl.clientWaitSync(q.fence, 0, 0); if (r === gl.TIMEOUT_EXPIRED && performance.now() - q.t0 < 120000) return next(20);
+      gl.deleteSync(q.fence); warmth.ms += performance.now() - q.t0; warmth.list.shift(); return next(0);
+    }
+    if (!q.program.p) { warmth.list.shift(); return next(0); }
+    if (!gl.getProgramParameter(q.program.p, ext.COMPLETION_STATUS_KHR)) return next(30);
+    if (!SAMPLERS) SAMPLERS = new Set(['SAMPLER_2D', 'SAMPLER_3D', 'SAMPLER_CUBE', 'SAMPLER_2D_SHADOW', 'SAMPLER_2D_ARRAY', 'SAMPLER_2D_ARRAY_SHADOW', 'SAMPLER_CUBE_SHADOW', 'INT_SAMPLER_2D', 'INT_SAMPLER_3D', 'INT_SAMPLER_CUBE', 'INT_SAMPLER_2D_ARRAY', 'UNSIGNED_INT_SAMPLER_2D', 'UNSIGNED_INT_SAMPLER_3D', 'UNSIGNED_INT_SAMPLER_CUBE', 'UNSIGNED_INT_SAMPLER_2D_ARRAY'].map((n) => gl[n]));
+    let ok = false; try { ok = warmOne(gl, q); } catch (e) { console.warn('warming ' + q.program.name + ': ' + e.message); }
+    if (!ok) { warmth.list.shift(); return next(0); }
+    warmth.done++; q.t0 = performance.now(); q.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!q.fence) { warmth.list.shift(); return next(0); }
+    next(20);
+  };
+  const warmSoon = (program, fragment) => { const kinds = outputsOf(fragment); if (kinds.length < 2) return; warmth.list.push({ program, kinds, fence: null, t0: 0 }); if (!warmth.going) { warmth.going = true; setTimeout(warmStep, 0); } };
+
   SK.Program = class {
     constructor(gl, vs, fs, name) {
       this.gl = gl;
@@ -28,7 +97,7 @@ precision highp samplerCube;
       this.parts = [compile(gl.VERTEX_SHADER, vs), compile(gl.FRAGMENT_SHADER, fs)];
       for (const q of this.parts) gl.attachShader(p, q.s);
       gl.linkProgram(p);
-      this.names = null; born.push(this);
+      this.names = null; born.push(this); if (warmth.on) warmSoon(this, fs);
       if (SK.oneByOne) this.finish();      /* ?shaders=one: as it was before, for comparing */
     }
     /* did it work, and what are its numbers called */
@@ -57,6 +126,8 @@ precision highp samplerCube;
       for (const q of born.slice()) try { q.finish(); } catch (e) { wrong.push(e); }
       return wrong;
     }
+    /* when every program that writes several sheets has been warmed (at once where nothing is warmed): how many, and how long the card was at it */
+    static warmed() { return new Promise((r) => { if (!warmth.going) r(warmth.done); else warmth.asked.push(r); }).then((n) => ({ programs: n, ms: Math.round(warmth.ms) })); }
     get u() { if (!this.names) this.finish(); return this.names; }
     use() { if (!this.names) this.finish(); this.gl.useProgram(this.p); return this; }
     has(name) { return this.u.has(name); }

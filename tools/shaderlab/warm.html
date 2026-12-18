@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>warm</title>
+<pre id="out">warm</pre>
+<canvas id="c" width="16" height="16"></canvas>
+<script>
+/* Does one draw into a small framebuffer with the same draw buffers pay for the compile that the first real draw would set off?
+   A program that writes several outputs is linked (never the same text twice, so no cache answers), drawn once into a scratch
+   framebuffer of 1x1 RGBA8 textures, and then into framebuffers as the game has them.   ?i=16 */
+(async () => {
+  const q = new URLSearchParams(location.search), out = document.getElementById('out'), rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  const dump = await (await fetch('/lab/dump-shaders.json')).json(), prog = dump.programs[Number(q.get('i') || 16)];
+  const gl = document.getElementById('c').getContext('webgl2', { antialias: false }), ext = gl.getExtension('KHR_parallel_shader_compile'); gl.getExtension('EXT_color_buffer_float');
+  const ubo = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, ubo); gl.bufferData(gl.UNIFORM_BUFFER, 65536, gl.STATIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
+  const N = (prog.fs.replace(/\/\*[\s\S]*?\*\//g, '').match(/layout\s*\(\s*location\s*=\s*\d+\s*\)\s*out\b/g) || []).length || 1, R = (window.__results = { name: prog.name, outs: N, rows: [], done: false });
+  const own = gl.createFramebuffer(), ot = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, ot); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1); gl.bindFramebuffer(gl.FRAMEBUFFER, own); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ot, 0);
+  const px = new Uint8Array(4), wait = () => { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, own); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  const t0 = performance.now(), mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, prog.vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, prog.fs + `\n/* ${Date.now()} */\n`)); gl.linkProgram(p); gl.flush();
+  if (ext) while (!gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) await rest(50);
+  R.ok = gl.getProgramParameter(p, gl.LINK_STATUS); R.link = Math.round(performance.now() - t0); gl.useProgram(p);
+  { const b = gl.getUniformBlockIndex(p, 'SkRooms'); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 0); }
+  let unit = 0; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), SAMPLER = new Set(Object.keys(WebGL2RenderingContext).filter((k) => /SAMPLER/.test(k) && !/BINDING|MAX_/.test(k)).map((k) => WebGL2RenderingContext[k]));
+  for (let k = 0; k < n; k++) { const u = gl.getActiveUniform(p, k); if (!SAMPLER.has(u.type)) continue; const loc = gl.getUniformLocation(p, u.name); if (loc) gl.uniform1i(loc, unit++); }
+  const tex = (fmt, s) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + 31); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, s, s); gl.bindTexture(gl.TEXTURE_2D, null); return t; };
+  const rb = (fmt, samples) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, fmt, 8, 8); return r; };
+  const A = gl.COLOR_ATTACHMENT0, all = Array.from({ length: N }, (_, k) => A + k);
+  const cases = [
+    ['WARM: ' + N + ' RGBA8 1x1 textures', () => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); all.forEach((a) => gl.framebufferTexture2D(gl.FRAMEBUFFER, a, gl.TEXTURE_2D, tex(gl.RGBA8, 1), 0)); gl.drawBuffers(all); gl.viewport(0, 0, 1, 1); }],
+    [N + ' RGBA16F textures + depth texture', () => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); all.forEach((a) => gl.framebufferTexture2D(gl.FRAMEBUFFER, a, gl.TEXTURE_2D, tex(gl.RGBA16F, 8), 0)); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex(gl.DEPTH_COMPONENT32F, 8), 0); gl.drawBuffers(all); gl.viewport(0, 0, 8, 8); }],
+    [N + ' RGBA16F renderbuffers, 4 samples, + depth', () => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); all.forEach((a) => gl.framebufferRenderbuffer(gl.FRAMEBUFFER, a, gl.RENDERBUFFER, rb(gl.RGBA16F, 4))); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb(gl.DEPTH_COMPONENT32F, 4)); gl.drawBuffers(all); gl.viewport(0, 0, 8, 8); }],
+    ['the same with depth test, blend off, cull on', () => { gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); }],
+    ['only the first of them: drawBuffers [0, NONE...]', () => { gl.drawBuffers(all.map((a, k) => (k ? gl.NONE : a))); }],
+    ['all of them again', () => { gl.drawBuffers(all); }],
+  ];
+  for (const [name, set] of cases) {
+    out.textContent = name; await rest(300); set(); while (gl.getError()); wait();
+    const t1 = performance.now(); gl.drawArrays(gl.TRIANGLES, 0, 3); const err = gl.getError(); wait();
+    R.rows.push([name, Math.round(performance.now() - t1), err ? 'GL error 0x' + err.toString(16) : '', gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE ? '' : 'incomplete']);
+  }
+  R.done = true; document.title = 'warm done'; out.textContent = `${prog.name}: ${N} outputs, link ${R.link} ms\n` + R.rows.map((r) => `${String(r[1]).padStart(7)} ms  ${r[0]} ${r[2]} ${r[3]}`).join('\n');
+  fetch('/dump/warm-' + q.get('i') + '.json', { method: 'POST', body: JSON.stringify(R) });
+})();
+</script>
