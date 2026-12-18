@@ -18,6 +18,7 @@
     const canvas = $('view');
     const gl = SK.glx.context(canvas);
     if (!gl) throw new Error('This scene needs WebGL 2 with floating point render targets.');
+    timings.recalled = await SK.Program.recall(gl);      /* the shader texts of the last visit go to the driver before anything else (01-gl) */
     const engine = await timed('shaders', () => SK.createRenderer(gl, canvas));
     await progress('Painting timber, thatch and leaves', 0.08);
     const textures = await timed('textures', () => SK.createTextures(gl, num('tex', SK.PROFILE.tex), (k) => { bar.style.transform = `scaleX(${0.08 + k * 0.52})`; }));
@@ -222,6 +223,7 @@
       const drained = async () => { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!s) return; gl.flush(); for (let n = 0; n < 6000 && !gl.isContextLost() && gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED; n++) await new Promise((r) => setTimeout(r, 25)); gl.deleteSync(s); };
       const gently = async (dt, list) => { walk(dt); const w = picture(dt); for (;;) { engine.now = ''; const t0 = performance.now(), r = w.next(), cpu = performance.now() - t0; if (r.done) break; const name = engine.now || 'part ' + r.value; await drained(); if (list) list.push([name, Math.round(cpu), Math.round(performance.now() - t0)]); } engine.now = ''; const t0 = performance.now(); engine.show(t % 3600); await drained(); if (list) list.push(['show', 0, Math.round(performance.now() - t0)]); };
       for (let i = 0; i < 3; i++) { const t0 = performance.now(); if (C.length) { frame(1 / 60); engine.finish(); } else await gently(1 / 60, i ? null : (timings.firstPicture = []));      /* firstPicture: [piece, ms the page was held, ms until the card was through] */ timings['frame' + (i + 1)] = Math.round(performance.now() - t0); await pause(); } for (const [c, f, g] of was) c[f] = g; }
+    timings.programs = SK.Program.remember();
     if (params.has('prof')) prof(true);
     $('loader').classList.add('done');
     requestAnimationFrame(loop);

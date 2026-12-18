@@ -37,3 +37,21 @@ the corner shade and the air were also made only then, which held the page 5 s m
 and `09-post`/`09a-air` make their programs at the end of loading. Measured the same way before and after: the first picture
 43.2 s -> 15.1 s, slow first draws 17 -> 0; the 35 warming draws took the card 24 s, beside the loading. What is left of the
 first picture is about 13 s that the card still owes when the near light first draws: not a compile, not yet found.
+
+## Splitting the light program, and compiling early
+
+Could `plate-light` (44 s) be cut into several smaller programs? Not usefully. 37 of its 44 s are one function,
+`sk_surfaceShadowed`, which every lit pixel goes through whatever it is: each piece of a split by kind of thing would
+still hold it, and three pieces would be three times 37 s. It can only be split along its own length (the light of the
+sky in one pass, sun and sheen in the next, a sheet between them): that halves the wait for one program and not the work,
+costs a pass and a sheet with every picture, and changes the picture's plumbing, so it was not done.
+
+What was done instead:
+
+- `node tools/shaderlab/dupes.js <file.glsl>` finds calls written twice with the same arguments in one function; each is
+  pasted into the program again. `sk_ambient(w, at, toLight)` stood twice in one line of `sk_surfaceShadowed` and is now
+  asked once (one of eight pasted copies, about 2.5 s of the 44, by the ablation above; not measured again).
+- The compiling was already off the page's thread (`KHR_parallel_shader_compile`), but it could only begin when a module
+  had put its text together, the last ones a minute into loading. `src/core/01-gl.js` now keeps the texts of a visit in
+  IndexedDB and hands all of them to the driver at the very start of the next one, longest first, a few at a time.
+  `node tools/shaderlab/recalltest.js src/core/01-gl.js` runs that logic against a made-up WebGL and database.
