@@ -135,7 +135,7 @@ void main(){
       /* cell in metres, how far it reaches: thick about the feet, thinner beyond */
       const DEALS = [[0.052, 4.6, 211], [0.098, 11, 223]];
       const tests = (SK.LITTER = { loose: 0 });      /* for the tests: 1 sends the whole ring and every leaf with all its rows, as it was before */
-      let key = '', near = false;
+      let key = '', near = false; const six = SK.m4.sixPlanes();
       engine.addCustom({
         name: 'litter',
         draw(frame) {
@@ -145,7 +145,7 @@ void main(){
           program.use(); engine.bindFrame(program); G.bind(gl, program); gl.disable(gl.CULL_FACE);
           /* The whole ring of leaves round the walker went to the card at every picture, a million and a half triangles, and two thirds of them lay behind his back or out of reach. The ring is dealt out in squares, and
              only those that stand in the view are asked for. Which leaf lies where is told by its place alone, so nothing moves */
-          const planes = SK.m4.frustum(frame.viewProj);
+          const planes = SK.m4.frustum(frame.viewProj, six);
           DEALS.forEach(([cell, far, salt], i) => {
             const half = Math.ceil(far / cell) + 1, T = Math.ceil(half * 2 / 10), cx = Math.floor(cam[0] / cell), cz = Math.floor(cam[2] / cell), S = sheets[tests.loose ? 0 : i], w = T * cell; gl.bindVertexArray(S.vao); program.set('uCell', cell).set('uFar', far).set('uSalt', salt);
             /* neighbours in a row that are both in view go to the card as one: the same leaves, a quarter of the errands */
@@ -153,7 +153,7 @@ void main(){
               let from = 0, n = 0; const z = (cz + b) * cell, send = () => { if (!n) return; program.set('uFrom', [from, b]).set('uSide', n * T); gl.drawElementsInstanced(gl.TRIANGLES, S.n, gl.UNSIGNED_SHORT, 0, n * T * T); engine.stats.drawCalls++; engine.stats.triangles += (S.n / 3) * n * T * T; n = 0; };
               for (let a = -half; a < half; a += T) {
                 const x = (cx + a) * cell, dx = Math.max(x - cam[0], 0, cam[0] - x - w), dz = Math.max(z - cam[2], 0, cam[2] - z - w); let on = dx * dx + dz * dz <= far * far;
-                if (on && !tests.loose) { const y = SK.land.height(x + w / 2, z + w / 2); on = SK.m4.visible(planes, [x - 0.2, y - 1.2, z - 0.2], [x + w + 0.2, y + 1.2, z + w + 0.2]); }
+                if (on && !tests.loose) { const y = SK.land.height(x + w / 2, z + w / 2); on = SK.m4.visibleBox(planes, x - 0.2, y - 1.2, z - 0.2, x + w + 0.2, y + 1.2, z + w + 0.2); }
                 if (!on) send(); else if (!n++) from = a;
               }
               send();

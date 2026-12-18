@@ -107,16 +107,16 @@
 
       const FAR = Math.max(...roles.map((r) => r.rule.reach));
       const last = { pos: [1e9, 0, 0], dir: [0, 0, 0] };
-      let drawn = 0;
+      let drawn = 0; const six = SK.m4.sixPlanes();
       const gather = (frame) => {
-        const cam = frame.camPos, planes = SK.m4.frustum(frame.viewProj);
+        const cam = frame.camPos, planes = SK.m4.frustum(frame.viewProj, six);
         for (const r of roles) for (const k of r.kinds) for (const l of k.levels) l.n = 0;
         const lo = Math.floor(-600 / CELL), hi = Math.ceil(600 / CELL);
         const ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL), RR = Math.ceil(FAR / CELL);
         for (let j = Math.max(lo, cj - RR); j <= Math.min(hi - 1, cj + RR); j++) for (let i = Math.max(lo, ci - RR); i <= Math.min(hi - 1, ci + RR); i++) {
           const x = i * CELL, z = j * CELL;
           const flat = Math.hypot(Math.max(x - cam[0], 0, cam[0] - x - CELL), Math.max(z - cam[2], 0, cam[2] - z - CELL));
-          if (flat > FAR || !SK.m4.visible(planes, [x - 1.6 - flat * 0.045, G.height(x + 2, z + 2) - 4, z - 1.6 - flat * 0.045], [x + CELL + 1.6 + flat * 0.045, G.height(x + 2, z + 2) + 5, z + CELL + 1.6 + flat * 0.045])) continue;
+          if (flat > FAR) continue; { const m_ = 1.6 + flat * 0.045, y = G.height(x + 2, z + 2); if (!SK.m4.visibleBox(planes, x - m_, y - 4, z - m_, x + CELL + m_, y + 5, z + CELL + m_)) continue; }
           const key = (i + 512) * 1024 + (j + 512);
           let c = cells.get(key);
           if (!c) cells.set(key, (c = layCell(i, j)));

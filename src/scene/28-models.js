@@ -64,7 +64,7 @@
       /* squares of ground, so that what is behind one's back is passed over in one step */
       const SQ = 48, squares = new Map(); for (const t of M.list) { const key = Math.floor(t.c[0] / SQ) * 4096 + Math.floor(t.c[2] / SQ); let s = squares.get(key); if (!s) squares.set(key, (s = { list: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] })); s.list.push(t); for (let a = 0; a < 3; a++) { s.lo[a] = Math.min(s.lo[a], t.c[a] - t.r); s.hi[a] = Math.max(s.hi[a], t.c[a] + t.r); } }
       const boxes = [...squares.values()]; let data = new Float32Array(20 * 2048);
-      const planesOf = (m) => SK.m4.frustum(m).map((p) => { const l = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / l, p[1] / l, p[2] / l, p[3] / l]; });
+      const six = SK.m4.sixPlanes(), planesOf = (m) => SK.m4.planes(m, six);
       const inside = (pl, t) => { const c = t.c; for (let i = 0; i < pl.length; i++) { const p = pl[i]; if (p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3] < -t.r) return false; } return true; };
       const flush = (p, S) => {
         let total = 0; for (const k of groups) for (const a of k.out) total += a.length >> 1; if (!total) return [0, 0]; if (total * 20 > data.length) data = new Float32Array(total * 26);

@@ -7,7 +7,7 @@
 // A scene file with a syntax error is skipped with a warning, so one broken file never
 // stops anyone else from seeing the scene.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
-import { dirname, join, resolve, basename } from 'node:path';
+import { dirname, join, resolve, basename, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -41,13 +41,16 @@ let skipped = 0;
 if (assets) scripts.push(assets);
 for (const file of files) {
   const code = readFileSync(file, 'utf8');
-  const name = file.slice(root.length + 1);
+  /* always src/core/... with forward slashes, whatever the machine's own separator: the workers of 21-ground and 98-journey find their code by this name */
+  const name = relative(root, file).split(sep).join('/');
   try { new Function(code); if (/<\/script/i.test(code)) throw new Error('contains a closing script tag'); } catch (err) {
     if (scene.includes(file)) { console.warn(`SKIPPED ${name}: ${err.message}`); skipped++; continue; }
     throw new Error(`${name}: ${err.message}`);
   }
   scripts.push(`<script>\n/* ===== ${name} ===== */\n${code.trimEnd()}\n</script>`);
 }
+/* the same on every system: those workers pick their scripts out of the page by these names, and without them they start empty and the ground is never built */
+for (const n of ['00-math', '01z-heights', '02-layout', '02c-woodplaces']) if (!scripts.some((s) => s.startsWith(`<script>\n/* ===== src/core/${n}.js ===== */`))) throw new Error(`src/core/${n}.js is not in the page under that name: the workers of 21-ground and 98-journey would not find it`);
 const css = readFileSync(join(root, 'src', 'style.css'), 'utf8').trimEnd();
 const html = readFileSync(join(root, 'src', 'template.html'), 'utf8').replace('/*{{CSS}}*/', () => css).replace('<!--{{SCRIPTS}}-->', () => scripts.join('\n'));
 mkdirSync(dirname(out), { recursive: true });

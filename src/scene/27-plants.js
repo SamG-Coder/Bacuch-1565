@@ -1393,7 +1393,7 @@ void main(){
           /* a rough look first, so cells behind the camera are never even laid out */
           const y = G.height(x + 2, z + 2);
           const m_ = 1.6 + d * 0.045;      /* as far as the view can turn before this list is made anew */
-          if (!SK.m4.visible(planes, [x - m_, y - 4, z - m_], [x + CELL + m_, y + 5, z + CELL + m_])) continue;
+          if (!SK.m4.visibleBox(planes, x - m_, y - 4, z - m_, x + CELL + m_, y + 5, z + CELL + m_)) continue;
           found.push({ i, j, d, y });
         }
         found.sort((a, b) => a.d - b.d);

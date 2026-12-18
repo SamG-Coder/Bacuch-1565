@@ -36,14 +36,6 @@
   const mix = (a, b, t) => a + (b - a) * t;
   SK.clamp = clamp; SK.smooth = smooth; SK.mix = mix;
   const bump = (x, z, cx, cz, r) => Math.exp(-((x - cx) * (x - cx) + (z - cz) * (z - cz)) / (r * r));
-  SK.inPoly = (poly, x, z) => {
-    let inside = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, zi] = poly[i], [xj, zj] = poly[j];
-      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-    }
-    return inside;
-  };
 
   /* ---------- curves: control points become a smooth line of 2 m steps, found by a grid ---------- */
   const spline = (pts, step) => {
@@ -481,7 +473,6 @@
   const leaLines = new Lines(19); LAYOUT.leas = []; const leaNear = () => 99;
   /* the stones thrown off the land lie along the upper edge of the open field, and thorn has come up among them */
   LAYOUT.balks = [[], [], []]; for (let z = -336; z < -248; z += 3) LAYOUT.balks[0].push([-288.5 + (SK.noise2(z / 12, 3, 5) - 0.5) * 4, z]); for (let z = -132; z < -78; z += 3) LAYOUT.balks[1].push([-216 + (SK.noise2(z / 12, 7, 5) - 0.5) * 3, z]); for (let x = -82; x < -30; x += 3) LAYOUT.balks[2].push([x, -389 + (SK.noise2(x / 12, 9, 5) - 0.5) * 5]);
-  SK.HEDGES = LAYOUT.balks;
 
   const worked = (x, z) => {
     let h = natural(x, z);
@@ -640,8 +631,6 @@
 
   const trailAt = (x, z) => { let k = 0; for (const y of yardsBy(x, z)) { if (!y[4]) continue; const dx = x - y[0], dz = z - y[1], d = Math.sqrt(dx * dx + dz * dz) / y[2]; if (d < 1.6) k = Math.max(k, 1 - smooth(0.45, 1.25, d + (SK.noise2(x * 1.7, z * 1.7, 131) - 0.5) * 0.5)); } return k; };
   const yardAt = (x, z) => { let k = 0; for (const y of yardsBy(x, z)) { const dx = x - y[0], dz = z - y[1], d2 = dx * dx + dz * dz; if (d2 > y[2] * y[2] * 2.2) continue; k = Math.max(k, y[3] * (1 - smooth(0.45, 1.25, Math.sqrt(d2) / y[2] + (SK.fbm(x / 5, z / 5, 2, 101) - 0.5) * 0.7))); } for (const p of plotsNear(x, z)) { if (p.type === 'chapel') continue; const { d, lz } = plotDistance(p, x, z), front = smooth(-0.4, 0.3, lz - p.d / 2), side = smooth(0.38, 0.62, SK.noise2(x / 3.3, z / 3.3, 109) * 0.7 + SK.noise2(x / 1.1, z / 1.1, 111) * 0.3), foot = mix(0.35, 1, smooth(0.35, 0.9, d)); k = Math.max(k, 0.8 * (1 - smooth(0.3, 2.4, d + (SK.noise2(x / 1.9, z / 1.9, 103) - 0.5) * 2)) * mix(side * 0.7 * foot, 1, front)); }      /* feet go before the door; round the back and the sides the grass comes up to the wall in places */ return k; };
-
-  SK.cartTracks = 0;
 
   SK.land = {
     height: exact, exact, natural, roadDist, roadsNear: (x, z, fn) => roadLines.nearest(x, z, LAYOUT.hush ? (r, ...q) => { if (!r.quiet) fn(r, ...q); } : fn), riverDist, riverLevel, riverWidth, pondShore, fieldAt, forest: (x, z) => (Math.max(Math.abs(x), Math.abs(z)) < 430 ? forest(x, z) : farWood(x, z)), farWood, woodland, yardAt, trailAt, plotsNear, cragShape,

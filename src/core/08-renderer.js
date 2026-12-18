@@ -505,6 +505,8 @@ void main(){
     const stats = { drawCalls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, objects: 0 };
     /* the sun by itself (07, GLSL_SUN_OWN): its three programs are made the first time they are wanted */
     let sunP_ = null; const sunPrograms = () => sunP_ || (sunP_ = { light: [0, 1].map((n) => new SK.Program(gl, `void main(){ vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }`, (n ? '#define SK_TOUCH\n' : '#define NO_ROOMS\n#define NO_LAMPS\n') + '#define SUN_OWN\n' + SK.GLSL_PLATE_LIGHT(), 'plate-light-own')), own: new SK.Program(gl, SK.GLSL_FULLSCREEN_VS, '#define NO_ROOMS\n#define NO_LAMPS\n' + SK.GLSL_SUN_OWN(), 'sun-own'), even: new SK.Program(gl, SK.GLSL_FULLSCREEN_VS, SK.GLSL_SUN_EVEN(), 'sun-even') });
+    /* kept from picture to picture, so that painting one allocates no matrices and no planes: each is good until the next picture begins */
+    const shiftedProj = new Float32Array(16), shiftedVP = SK.m4.create(), aheadProj = new Float32Array(16), aheadVP = SK.m4.create(), backVP = SK.m4.create(), backOwn = SK.m4.create(), eyePlanes = SK.m4.sixPlanes(), sunPlanes = SK.m4.sixPlanes(), aheadPlanes = SK.m4.sixPlanes(), inSight = [], nearer = (a, b) => a.dist - b.dist;
     const sunVP = SK.m4.create(); let frameNow = null, tick = 0, lastEye = null, lastAhead = null; let olderAhead = null;
 
     const engine = {
@@ -566,7 +568,7 @@ void main(){
         const [was, now] = targets.suns, put = (p) => { p.use(); engine.bindFrame(p); p.set('uG0', unit).set('uG1', unit + 1).set('uG2', unit + 2).set('uGZ', unit + 3).set('uSunWas', 9).set('uLoom', loom); return p; }, from = (t) => { gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, t ? t.tex : null); };
         gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); if (!full) full = gl.createVertexArray(); gl.bindVertexArray(full); gl.viewport(0, 0, targets.tw, targets.th);
         targets.plates.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + unit + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.activeTexture(gl.TEXTURE0 + unit + 3); gl.bindTexture(gl.TEXTURE_2D, targets.resolve.depth);
-        from(was); gl.bindFramebuffer(gl.FRAMEBUFFER, now.fbo); put(sunPrograms().own).set('uBack', SK.m4.invert(SK.m4.create(), frameNow.viewProj)).set('uWasVP', sunVP).set('uSunKept', targets.sunReady && !frameNow.cut && !frameNow.forceShadows ? 1 : 0).set('uSunLong', SK.LIGHT.values[SK.LIGHT.names.indexOf('sunLong')]).set('uTurn', frameNow.tick || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        from(was); gl.bindFramebuffer(gl.FRAMEBUFFER, now.fbo); put(sunPrograms().own).set('uBack', SK.m4.invert(backOwn, frameNow.viewProj)).set('uWasVP', sunVP).set('uSunKept', targets.sunReady && !frameNow.cut && !frameNow.forceShadows ? 1 : 0).set('uSunLong', SK.LIGHT.values[SK.LIGHT.names.indexOf('sunLong')]).set('uTurn', frameNow.tick || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
         from(now); gl.bindFramebuffer(gl.FRAMEBUFFER, was.fbo); put(sunPrograms().even).set('uApart', [1, 2, 1, 4][(frameNow.tick || 0) & 3]); gl.drawArrays(gl.TRIANGLES, 0, 3); from(null); sunVP.set(frameNow.viewProj); targets.sunReady = true;
         for (let i = 0; i < 4; i++) { gl.activeTexture(gl.TEXTURE0 + unit + i); gl.bindTexture(gl.TEXTURE_2D, null); } gl.viewport(0, 0, size[0], size[1]); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); return true;
       },
@@ -581,7 +583,7 @@ void main(){
         if (low) {
           if (!more) {
             if (SK.PROFWEAVE) engine.prof.mark('weave'); nooks.unbind(); const p = programs.weave; gl.bindFramebuffer(gl.FRAMEBUFFER, targets.flatFbo); gl.viewport(0, 0, size[0], size[1]); p.use(); engine.bindFrame(p); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, targets.thread);
-            plates_(p).set('uThread', 9).set('uLoom', loom).set('uBack', SK.m4.invert(SK.m4.create(), frameNow.viewProj)).set('uDeep', [frameNow.proj[10], frameNow.proj[14]]).set('uCrown', boxes ? 0 : 1);
+            plates_(p).set('uThread', 9).set('uLoom', loom).set('uBack', SK.m4.invert(backOwn, frameNow.viewProj)).set('uDeep', [frameNow.proj[10], frameNow.proj[14]]).set('uCrown', boxes ? 0 : 1);
             if (!skip) gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, null);
           }
         }
@@ -623,12 +625,12 @@ void main(){
         { const l_ = Math.hypot(...ahead) || 1, off = (v) => !v || Math.acos(SK.clamp((ahead[0] * v[0] + ahead[1] * v[1] + ahead[2] * v[2]) / (l_ * (Math.hypot(...v) || 1)), -1, 1)) > 0.03; frame.swing = !frame.cut && (off(lastAhead) || off(olderAhead)); olderAhead = lastAhead; }
         frame.moves = frame.swing || (lastEye && Math.hypot(eyeNow[0] - lastEye[0], eyeNow[1] - lastEye[1], eyeNow[2] - lastEye[2]) > 0.02);
         frame.few = size[0] < gl.canvas.width * 0.99;      /* built up out of many small pictures: the trembling runs through all sixteen places, on the move too */
-        wentLast = !SK.STILL && SK.AA !== 'nic' && !frame.few && !!(frame.moves || frame.turning > 0.02); lastEye = eyeNow.slice(); lastAhead = ahead;
+        wentLast = !SK.STILL && SK.AA !== 'nic' && !frame.few && !!(frame.moves || frame.turning > 0.02); if (!lastEye) lastEye = [0, 0, 0]; lastEye[0] = eyeNow[0]; lastEye[1] = eyeNow[1]; lastEye[2] = eyeNow[2]; lastAhead = ahead;
         frame.cleanViewProj = frame.viewProj;
-        const shifted = Float32Array.from(frame.proj);
+        const shifted = shiftedProj; shifted.set(frame.proj);
         shifted[8] -= (2 * jx) / size[0]; shifted[9] -= (2 * jy) / size[1];
         frame.proj = shifted;
-        frame.viewProj = SK.m4.multiply(SK.m4.create(), shifted, frame.view);
+        frame.viewProj = SK.m4.multiply(shiftedVP, shifted, frame.view);
         frame.jitter = [jx / size[0], jy / size[1]];
         stats.drawCalls = stats.triangles = stats.shadowCalls = stats.shadowTriangles = 0;
         sky.ring(frame.sky);
@@ -653,7 +655,7 @@ void main(){
         mark('shadows'); lighting.selectPoints(cam, frame.time);
         lighting.unbindShadow();
         lighting.renderShadows(frame.sky.sunDir, frame.spots, (vp, index, slice, of) => {
-          const planes = SK.m4.frustum(vp);
+          const planes = SK.m4.frustum(vp, sunPlanes);
           gl.disable(gl.CULL_FACE);
           let current = null;
           if (!slice || slice === -2) for (const obj of objects) {
@@ -673,12 +675,12 @@ void main(){
         mark('near light'); if (!SK.NONEAR) nearLight.step(frame, engine); lighting.bindTextures(sky, frame.occlusion.ready ? frame.occlusion.tex : null, world); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D_ARRAY, textures.albedo); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D_ARRAY, textures.surface); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D_ARRAY, textures.foliage); mark('trees');
 
         /* 2: lit opaque geometry, front to back */
-        const planes = SK.m4.frustum(frame.viewProj);
+        const planes = SK.m4.frustum(frame.viewProj, eyePlanes);
         frame.planes = planes;
         /* what is worked out a frame ahead (see below), done now only when the view has jumped */
-        const ahead_ = () => { const p = Float32Array.from(frame.proj); p[0] *= 0.87; p[5] *= 0.87; const vp = SK.m4.multiply(SK.m4.create(), p, frame.view); for (const c of customs) if (c.visible && c.prepare) c.prepare(frame, vp, SK.m4.frustum(vp)); };
+        const ahead_ = () => { const p = aheadProj; p.set(frame.proj); p[0] *= 0.87; p[5] *= 0.87; const vp = SK.m4.multiply(aheadVP, p, frame.view), wide = SK.m4.frustum(vp, aheadPlanes); for (const c of customs) if (c.visible && c.prepare) c.prepare(frame, vp, wide); };
         if (frame.cut || frame.swing) ahead_();
-        const visible = objects.filter((o) => o.visible && !(o.maxDistance && o.dist > o.maxDistance) && SK.m4.visible(planes, o.bounds.min, o.bounds.max)).sort((a, b) => a.dist - b.dist);
+        const visible = inSight; visible.length = 0; for (const o of objects) if (o.visible && !(o.maxDistance && o.dist > o.maxDistance) && SK.m4.visible(planes, o.bounds.min, o.bounds.max)) visible.push(o); visible.sort(nearer);
         gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa);
         gl.viewport(0, 0, size[0], size[1]);
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
@@ -705,19 +707,20 @@ void main(){
         const lying = solid.filter((c) => c.plates); if (!(SK.OFF && SK.OFF.order)) { const late_ = (c) => (c.name === 'terrain' ? 3 : c.name === 'rocks' ? 2 : c.name === 'deadwood' ? 1 : 0); lying.sort((a, b) => late_(a) - late_(b)); }      /* stones and logs are dear to paint too, and grass and plants stand before them */
         for (const c of lying) { mark(c.name); draw_(c); engine.now = c.name; yield PARTS[c.name] || 0.6; engine.again(true); }
         mark('sun'); {
-          const back = SK.m4.invert(SK.m4.create(), frame.viewProj), [with_, plain] = lighting.about(frame.viewProj, size[0], size[1]);
+          const back = SK.m4.invert(backVP, frame.viewProj), [with_, plain] = lighting.about(frame.viewProj, size[0], size[1]);
           const own_ = engine.sunOwn(11); mark('light'); const L_ = own_ ? sunPrograms().light : programs.light;
           [[L_[1], with_, plain.length], [L_[0], plain, 0]].forEach(([p, boxes, more]) => { if (!boxes.length) return; p.use(); engine.bindFrame(p); p.set('uBack', back); if (own_) { gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, targets.suns[0].tex); p.set('uSunSeen', 9); } { const f = SK.GROUND && SK.GROUND.relief; gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, f ? f.tex : null); p.set('uFeet', 8).set('uFeetAt', f && !SK.NOFEET ? f.at : [1e9, 1e9, 1e9, 1e9]); } engine.light(p, 11, false, boxes, more); });
         }
         yield PARTS.light; engine.again(false);
-        for (const c of solid) if (!c.plates && c.name !== 'trees') { mark(c.name); draw_(c); }
+        for (const c of solid) if (!c.plates && c.name !== 'trees') { mark(c.name); draw_(c); engine.now = c.name; yield 0.1; engine.again(false); }      /* a piece each, so that whoever hands the picture over piece by piece (the first pictures, 99-main) never has many new shaders in one */
 
         mark('sky');      /* 3: the sky wherever nothing was drawn */
-        const inverse = SK.m4.invert(SK.m4.create(), frame.viewProj);
+        const inverse = SK.m4.invert(backVP, frame.viewProj);
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
         sky.draw(frame.sky, inverse, cam, frame.wooded);
         if (SK.MOUNTAINS) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); mark('mountains'); SK.MOUNTAINS.draw(frame); gl.depthMask(false); }      /* the real ones, laid on what is left of the sky (20b) */
 
+        engine.now = 'sky'; yield 0.1;
         /* 4: water and other see-through things */
         mark('water, smoke'); const clear = customs.filter((c) => c.visible && c.layer === 'transparent' && c.draw);
         blit(targets.msaa, targets.copy.fbo); frame.before = targets.copy.color;

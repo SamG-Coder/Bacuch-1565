@@ -40,17 +40,19 @@
     o[12] = -(r + l) / (r - l); o[13] = -(t + b) / (t - b); o[14] = -(f + n) / (f - n); o[15] = 1;
     return o;
   };
+  /* called for every picture: nothing is allocated */
   M.lookAt = (o, eye, center, up) => {
-    const V = SK.v3;
-    const z = V.norm(V.sub(eye, center)), x = V.norm(V.cross(up, z)), y = V.cross(z, x);
-    o[0] = x[0]; o[1] = y[0]; o[2] = z[0]; o[3] = 0;
-    o[4] = x[1]; o[5] = y[1]; o[6] = z[1]; o[7] = 0;
-    o[8] = x[2]; o[9] = y[2]; o[10] = z[2]; o[11] = 0;
-    o[12] = -V.dot(x, eye); o[13] = -V.dot(y, eye); o[14] = -V.dot(z, eye); o[15] = 1;
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2], l = Math.hypot(zx, zy, zz) || 1; zx /= l; zy /= l; zz /= l;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx; l = Math.hypot(xx, xy, xz) || 1; xx /= l; xy /= l; xz /= l;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    o[0] = xx; o[1] = yx; o[2] = zx; o[3] = 0;
+    o[4] = xy; o[5] = yy; o[6] = zy; o[7] = 0;
+    o[8] = xz; o[9] = yz; o[10] = zz; o[11] = 0;
+    o[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]); o[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]); o[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]); o[15] = 1;
     return o;
   };
   M.invert = (o, a) => {
-    const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = a;
+    const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3], a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7], a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11], a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
     const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11;
     const b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12, b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30;
     const b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
@@ -84,18 +86,37 @@
     const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
     return [(m[0] * x + m[4] * y + m[8] * z + m[12]) / w, (m[1] * x + m[5] * y + m[9] * z + m[13]) / w, (m[2] * x + m[6] * y + m[10] * z + m[14]) / w];
   };
-  M.frustum = (vp) => {
-    const planes = [];
+  /* The six planes of a view, each [a, b, c, d]. These run for every cell and thing of every picture, so they allocate nothing:
+     give frustum() an earlier result as `out` and its six arrays are filled again. Whoever calls it every picture keeps one
+     such set of its own (M.sixPlanes()); without `out` a new set is made, as before */
+  M.sixPlanes = () => [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+  M.frustum = (vp, out) => {
+    const planes = out || M.sixPlanes();
     for (let i = 0; i < 3; i++) {
-      for (const s of [1, -1]) {
-        planes.push([vp[3] + s * vp[i], vp[7] + s * vp[4 + i], vp[11] + s * vp[8 + i], vp[15] + s * vp[12 + i]]);
-      }
+      const p = planes[i * 2], q = planes[i * 2 + 1];
+      p[0] = vp[3] + vp[i]; p[1] = vp[7] + vp[4 + i]; p[2] = vp[11] + vp[8 + i]; p[3] = vp[15] + vp[12 + i];
+      q[0] = vp[3] - vp[i]; q[1] = vp[7] - vp[4 + i]; q[2] = vp[11] - vp[8 + i]; q[3] = vp[15] - vp[12 + i];
     }
     return planes;
   };
+  /* the same, each plane of length one: what a point gives is then its distance in metres, for tests of spheres */
+  M.planes = (vp, out) => {
+    const planes = M.frustum(vp, out);
+    for (let i = 0; i < 6; i++) { const p = planes[i], l = Math.hypot(p[0], p[1], p[2]) || 1; p[0] /= l; p[1] /= l; p[2] /= l; p[3] /= l; }
+    return planes;
+  };
   M.visible = (planes, min, max) => {
-    for (const [a, b, c, d] of planes) {
-      if (a * (a > 0 ? max[0] : min[0]) + b * (b > 0 ? max[1] : min[1]) + c * (c > 0 ? max[2] : min[2]) + d < 0) return false;
+    for (let i = 0; i < planes.length; i++) {
+      const p = planes[i], a = p[0], b = p[1], c = p[2];
+      if (a * (a > 0 ? max[0] : min[0]) + b * (b > 0 ? max[1] : min[1]) + c * (c > 0 ? max[2] : min[2]) + p[3] < 0) return false;
+    }
+    return true;
+  };
+  /* the same for a box given as six numbers, so the caller need not build two arrays to ask */
+  M.visibleBox = (planes, x0, y0, z0, x1, y1, z1) => {
+    for (let i = 0; i < planes.length; i++) {
+      const p = planes[i], a = p[0], b = p[1], c = p[2];
+      if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + p[3] < 0) return false;
     }
     return true;
   };
@@ -111,5 +132,4 @@
     }
     return c;
   };
-  SK.asLinear = (c) => (typeof c === 'string' ? SK.lin(c) : c);
 })();

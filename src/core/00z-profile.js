@@ -14,7 +14,7 @@
   /* Which card it is, as the browser names it ("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 ... Direct3D11 ...)"). Ultra by itself only on the strong ones; every other NVIDIA, AMD or Intel card opens with Medium, a machine
      without a card at all with the phone's picture. Apple's chips and cards nobody names stay as they were. ?profil= and the panel (O) always have the last word */
   const cardName = () => { try { const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), i = gl && gl.getExtension('WEBGL_debug_renderer_info'), name = gl ? String(gl.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''; const l = gl && gl.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return name; } catch (e) { return ''; } };
-  const byCard = SK.profileOf = (c) => {
+  const byCard = (c) => {
     if (/SwiftShader|llvmpipe|Basic Render/i.test(c)) return 'mobil';
     if (/NVIDIA|GeForce|Quadro/i.test(c)) { const m = /RTX\s*(?:A|PRO\s*)?(\d{4})/i.exec(c), n = m ? +m[1] : 0; return /Laptop|Max-Q|Mobile/i.test(c) ? (n % 100 >= 80 && n >= 4000 ? 'ultra' : 'stredny') : n >= 2000 && (n % 100 >= 80 || (n >= 4000 && n % 100 >= 70)) ? 'ultra' : 'stredny'; }
     if (/AMD|Radeon|ATI /i.test(c)) { const m = /RX\s*(\d{4})(M|S)?\b/i.exec(c), n = m ? +m[1] : 0; return m && !m[2] && n >= 6000 && (n % 1000 >= 800 || (n >= 9000 && n % 1000 >= 70)) ? 'ultra' : 'stredny'; }
