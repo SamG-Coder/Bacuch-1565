@@ -1,0 +1,2 @@
+# Game data is checked by SHA-256: git must never change its line endings.
+game-data/** -text
