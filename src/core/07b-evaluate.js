@@ -403,7 +403,7 @@ vec3 evaluateLighting(SKMatter m){
     shadow = sh * k * lee_; if (uShow == 0 && s.thin > 0.02) { float over_ = sk_leafOver(s.P, s.ao, dist); shadow *= mix(1.0, mix(0.22, 1.0, over_), smoothstep(3.0, 9.0, dist)); sk_glow = 0.50 * mix(1.0, over_, 0.6); }
   } else {
   if (kind == 1) sk_sideFill = 0.35; else if (kind == 2) sk_sideFill = 0.3; else if (kind == 3 || kind == 7) { sk_sideFill = 0.2; sk_porous = kind == 3 ? smoothstep(0.7, 0.9, s.rough) : 0.0; at += s.Ng * 0.02; taps = dist < 11.0 ? 8.0 : 4.0; }
-  else if (kind == 4) { sk_creaseAmount = 0.9; sk_glow = mix(0.95, 0.5, smoothstep(0.98, 1.16, s.albedo.g / max(s.albedo.r, 1e-4))); { float into_ = smoothstep(0.35, 0.95, dot(-V, uSunDir)); s.albedo *= mix(vec3(1.0), vec3(0.74, 0.90, 0.86), into_ * smoothstep(0.98, 1.16, s.albedo.g / max(s.albedo.r, 1e-4))); } sk_quick = uSwap != 18; if (uSwap != 19) at += uSunDir * 0.022; taps = uSwap == 19 ? 8.0 : dist < 14.0 ? 6.0 : dist < 30.0 ? 4.0 : 2.0; }
+  else if (kind == 4) { sk_creaseAmount = 0.9; sk_glow = mix(0.95, 0.5, smoothstep(0.98, 1.16, s.albedo.g / max(s.albedo.r, 1e-4))); { float into_ = smoothstep(0.35, 0.95, dot(-V, uSunDir)); s.albedo *= mix(vec3(1.0), vec3(0.74, 0.90, 0.86), into_ * smoothstep(0.98, 1.16, s.albedo.g / max(s.albedo.r, 1e-4))); } sk_quick = uSwap != 18; if (uSwap != 19) at += uSunDir * 0.022; taps = uSwap == 19 ? 8.0 : 2.0 + 2.0 * floor(2.0 * sk_grassNear(dist) + 0.5); }      /* 6, 4, 2 looks, on the same band as everything else about grass */
   else if (kind == 5) taps = 2.0; else if (kind == 8 || kind == 9) { at += uSunDir * 0.03; taps = 6.0; }
   else if (kind == 0 && s.thin > 0.5) { at += uSunDir * 0.075; sk_glow = 1.5; }      /* a sheet of linen over poles: the sun on its upper side comes through, and the side one sees from below is not in the shadow of its own upper side */
   if (dist > 34.0) taps = min(taps, 4.0);
@@ -418,7 +418,7 @@ vec3 evaluateLighting(SKMatter m){
   if (kind == 4 && uSwap != 16) s.ao = mix(0.34, 1.0, s.ao);      /* between blades it is dim, not black: light goes through them and on */
   /* Near by each blade is for itself: it stands in the sun or in the shadow of the blade before it, and there is little between the two. That hard change from
      bright to dark, blade by blade, is what makes a meadow deep; a shade spread evenly over all of it makes a carpet */
-  if (kind == 4) { float crisp_ = 1.0 - smoothstep(12.0, 30.0, dist); shadow = mix(shadow * mix(K_tuftSoft, 1.0, smoothstep(0.3, 0.72, s.ao)), smoothstep(0.16, 0.74, shadow), crisp_); s.ao *= mix(1.0, mix(mix(0.62, 0.40, crisp_), 1.0, smoothstep(0.05, 0.7, shadow * own)), 0.9); } else if (kind == 8 || kind == 9) shadow *= mix(0.3, 1.0, smoothstep(0.1, 0.75, s.ao));
+  if (kind == 4) { float crisp_ = sk_grassNear(dist); shadow = mix(shadow * mix(K_tuftSoft, 1.0, smoothstep(0.3, 0.72, s.ao)), smoothstep(0.16, 0.74, shadow), crisp_); s.ao *= mix(1.0, mix(mix(0.62, 0.40, crisp_), 1.0, smoothstep(0.05, 0.7, shadow * own)), 0.9); } else if (kind == 8 || kind == 9) shadow *= mix(0.3, 1.0, smoothstep(0.1, 0.75, s.ao));
   shadow *= own * lee_; colour = s.albedo;
   /* what light gets down among leaves has been thrown from leaf to leaf: each time it loses blue, so the shade of
      a meadow or a bush is a warm deep green, never grey */

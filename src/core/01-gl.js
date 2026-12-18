@@ -3,6 +3,8 @@
   'use strict';
   const SK = window.SK;
 
+  /* how far the blades are drawn into the sun's maps (26-groundcover): out to the second map, whose half width is 33 m */
+  SK.GRASS_CAST = 34;
   SK.GLSL_HEAD = `#version 300 es
 precision highp float;
 precision highp int;
@@ -12,6 +14,12 @@ precision highp sampler2DArray;
 precision highp sampler2DShadow;
 precision highp sampler2DArrayShadow;
 precision highp samplerCube;
+/* ONE distance rule for grass, shared by the tufts (25d), the light of a blade (07b) and the sward painted on the ground (20):
+   1 near, where each blade is drawn and lit for itself, 0 far, where the ground stands in for it. Before, three blends ran at 6-16, 12-30 and 15-36 m */
+float sk_grassNear(float d){ return 1.0 - smoothstep(12.0, 32.0, d); }
+/* how much of the sun's shade on and among the blades the shadow map holds: blades are drawn into it out to ${SK.GRASS_CAST} m.
+   Inside, the map alone answers; the shade worked out from the ground's own picture of the tufts comes in only beyond, over the last 6 m */
+float sk_grassCast(float d){ return 1.0 - smoothstep(${SK.GRASS_CAST}.0 - 6.0, ${SK.GRASS_CAST}.0, d); }
 `;
 
   const numbered = (src) => src.split('\n').map((l, i) => `${String(i + 1).padStart(4)} ${l}`).join('\n');

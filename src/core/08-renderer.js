@@ -666,11 +666,11 @@ void main(){
           let current = null;
           if (!slice || slice === -2) for (const obj of objects) {
             if (slice === -2 && obj.castShadow !== 'near') continue;
-            if (!obj.castShadow || !obj.visible || (index && obj.castShadow === 'near') || (obj.maxDistance && (index > 1 ? obj.maxDistance < 130 : obj.dist > obj.maxDistance))) continue;
+            if (!obj.castShadow || !obj.visible || (index > 1 && obj.castShadow === 'near') || (obj.maxDistance && (index > 1 ? obj.maxDistance < 130 : obj.dist > obj.maxDistance))) continue;
             if (!SK.m4.visible(planes, obj.bounds.min, obj.bounds.max)) continue;
             const p = obj.instances ? programs.depthInst : programs.depth;
             if (p !== current) { current = p; p.use().set('uViewProj', vp).set('uTime', frame.time).set('uWind', frame.wind).set('uFoliage', 10); }
-            stats.shadowTriangles += drawObject(obj, p, obj.low && (index > 0 || obj.dist > obj.lodDistance));
+            stats.shadowTriangles += drawObject(obj, p, obj.low && obj.dist > obj.lodDistance);      /* the level the eye sees, in every map: forcing the coarse one beyond the first made shadows jump where the maps meet */
             stats.shadowCalls++;
           }
           for (const c of customs) if (c.visible && c.castShadow && c.drawShadow && (c.name !== 'grass' || SK.on('grassShadow')) && (slice === -2 ? (c.sways && c.name !== 'beech') || c.name === 'rocks' || c.name === 'deadwood' : slice < 0 ? c.sways : index === 0 && c.sways ? false : !slice || c.sliced)) c.drawShadow(frame, vp, index, slice, of);
