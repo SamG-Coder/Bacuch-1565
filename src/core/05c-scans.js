@@ -58,7 +58,6 @@ void main(){ ivec2 p = ivec2(gl_FragCoord.xy); int n = textureSize(uC, 0).x; vec
     for (let i = 0; i < N * N; i++) { A[i * 4 + 3] = Math.min(255, H[i] * 255); B[i * 4 + 3] = Math.max(0, Math.min(255, 255 * (0.62 + (H[i] - mean[i]) * 1.5))); }
     return [A, B];
   };
-  SK.paintSward = sward;
   SK.loadScans = async (gl) => {
     SK.scans = await load(gl, 'assets/scans.bin');
     /* the floor of the woods, at full size, in two stacks of its own: its numbers start at a hundred */

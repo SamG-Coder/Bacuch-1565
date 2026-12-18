@@ -1,5 +1,5 @@
 /* THE MOUNTAINS. Everything beyond three kilometres that can be seen from the valley, as it stands there in truth: Kráľova hoľa in the east, Fabova hoľa and the Vepor hills in the south, the ridge of the
-   Low Tatras close by in the north. One mesh from heights measured from space (tools/land/hory.py, assets/hory.bin), woods and meadows where they lie, and the shade one mountain throws on the next worked out
+   Low Tatras close by in the north. One mesh from heights measured from space (tools/land/hory.py, assets/hory2.bin), woods and meadows where they lie, and the shade one mountain throws on the next worked out
    beforehand for each hour of the day.
    It is drawn after the sky and before the water, onto whatever of the sky is left: all of it at one and the same depth, that of a thing 3400 metres off, the nearest first and nothing laid over what is there (the file holds them the other way round: painted so, every ridge was worked out that the next one hid), so it needs no finer measure of depth than the rest of the world has.
    A frame pays for it only where a mountain is really seen. */

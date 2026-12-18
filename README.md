@@ -38,6 +38,8 @@ python3 -m http.server 5193 --bind 127.0.0.1
 
 Then open http://127.0.0.1:5193/dev.html in Chrome, Edge or Brave. Other browsers are untested.
 
+Loading takes a minute or so. The seven largest files are fetched from the first moment, and from the second visit on the shaders are compiled from the start as well (their texts are kept in the browser), so a second visit opens sooner than the first. `?early=0` and `?recall=0` turn these off.
+
 The game data (`game-data/`, about 440 MB) is cut into parts under 50 MB, because GitHub takes no file over 100 MB. `tools/data.mjs` joins them and never writes over a file that differs.
 
 ### Quality and speed
@@ -48,6 +50,8 @@ The full picture (Ultra) wants a strong graphics card. Add to the address:
 - `?profil=mobil` for phones and tablets
 
 Measured on an Apple M1 Pro, looking down the valley from the castle: Medium about 34 ms a frame, mobile about 21 ms.
+
+The game shares the graphics card with everything else on the computer. Where a frame keeps the card longer than 28 ms, the next one waits until the card is through and has had a short rest; in a window that is not the one you are working in it draws eight frames a second. Otherwise it draws as many frames as the screen shows; `?fps=60` holds it to a number. `?rest=0` turns both off, for measuring. Medium and Mobile also draw fewer pixels when frames take too long; Ultra always draws every pixel of the screen.
 
 ### Keys
 

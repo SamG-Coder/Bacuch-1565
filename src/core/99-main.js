@@ -14,10 +14,20 @@
     const progress = async (label, k) => { text.textContent = label; bar.style.transform = `scaleX(${k})`; await pause(); };
     const timed = async (name, fn) => { const t0 = performance.now(); const v = await fn(); timings[name] = Math.round(performance.now() - t0); return v; };
 
+    /* THE BIG FILES ARE ASKED FOR AT ONCE. Each was asked for only when its module's turn came, one after the other: the trees (150 MB) half a minute in. Now the seven largest are fetched from the first moment,
+       four at a time, beside everything else, and whoever asks for one of them later is handed what has come. Only a plain fetch(url) of exactly these is answered so; all else goes its usual way.   ?early=0: as it was */
+    const early = new Map(), plainFetch = window.fetch.bind(window), href = (u) => new URL(u, location.href).href;
+    if (params.get('early') !== '0') {
+      const wanted = [SK.treesUrl || 'assets/trees_hero4.bin', 'assets/scans.bin', 'assets/floor.bin', 'assets/stones.bin', 'assets/rocks_scanned.bin', 'assets/flora.bin', 'assets/hory2.bin'].map(href);
+      const next = () => { const u = wanted.shift(); if (!u) return; const p = plainFetch(u).then((r) => (r.ok ? r.blob().then((b) => new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers })) : r)); early.set(u, p); p.then(next, next); };
+      for (let i = 0; i < 4; i++) next();
+      window.fetch = (input, init) => { if (typeof input === 'string' && init === undefined && !/^(data|blob):/.test(input)) { const u = href(input), had = early.get(u); if (had) { early.delete(u); return had; } const i = wanted.indexOf(u); if (i >= 0) wanted.splice(i, 1); } return plainFetch(input, init); };
+    }
     await progress('Lighting the forge', 0.03);
     const canvas = $('view');
     const gl = SK.glx.context(canvas);
     if (!gl) throw new Error('This scene needs WebGL 2 with floating point render targets.');
+    timings.recalled = await SK.Program.recall(gl);      /* the shader texts of the last visit go to the driver before anything else (01-gl) */
     const engine = await timed('shaders', () => SK.createRenderer(gl, canvas));
     await progress('Painting timber, thatch and leaves', 0.08);
     const textures = await timed('textures', () => SK.createTextures(gl, num('tex', SK.PROFILE.tex), (k) => { bar.style.transform = `scaleX(${0.08 + k * 0.52})`; }));
@@ -47,8 +57,10 @@
 
     await progress('Letting the light in', 0.97);
     if (SK.fetchPictures) await timed('tree pictures', SK.fetchPictures);
+    try { if (engine.early) engine.early(); } catch (err) { errors.push('early: ' + (err && err.message || err)); console.error(err); }
     await timed('shaders', async () => { for (const e of await SK.Program.settle(gl)) errors.push(String(e.message || e)); });
     try { await timed('world light: what stands where', () => engine.world.build(ctx, (x, z, size, F) => engine.roofs(x, z, size, F))); await timed('nooks', () => engine.nooks.build((...a) => engine.roofs(...a), SK.land.height, SK.models.list)); await timed('world light', () => { engine.world.cast(sky, engine.sky.cube, sky.skyK); engine.nooks.cast(sky, engine.sky.cube, sky.skyK); engine.finish(); }); } catch (err) { errors.push('world light: ' + (err && err.stack || err)); console.error(err); }
+    timings.warmed = await timed('warming', () => SK.Program.warmed());      /* Direct3D only: see 01-gl */
     timings.built = Math.round(performance.now());
     if (params.has('slow')) { engine.finish(); timings.uploaded = Math.round(performance.now()); }
 
@@ -59,7 +71,8 @@
     /* ---------- sizing ---------- */
     /* Every picture is built up at the screen's own full size out of many smaller ones, each drawn a
        part of a pixel aside (a temporal upscaler, as in Unreal and CryEngine). How many points of it
-       are drawn anew each frame: all of them, always. There is one quality, the best one, and nothing here lowers it */
+       are drawn anew each frame: on Ultra all of them, always. Medium and the phone draw fewer where the machine cannot keep up (suit, below), and pay for it on the move: with fewer points than the screen has, the temporal pass
+       gathers many pictures into one whether the eye moves or not. Ultra was given such steps on 18 December and they were taken away again the same day: walking, the picture smeared */
     const aa = 'temporal'; if (params.has('aa')) SK.AA = params.get('aa');
     let sized = [0, 0], density = 0;
     const resize = () => {
@@ -76,6 +89,7 @@
     resize();
 
     SK.SHOW = Math.max(0, ['', 'direct', 'ambient', 'ao', 'shadow', 'stops', 'sunlit', 'shaded', 'seen', 'nook', 'penumbra', 'canopy', 'glow'].indexOf(params.get('show') || ''));
+    SK.TAAVIEW = num('taa', 0);      /* ?taa=1 motion, 2 depth, 3 what became of the past, 4 past against now: what the temporal pass sees (09-post) */
     SK.CHECK = num('check', 0);      /* ?check=1 red where a part of the light is missing; 2 which map answered for the sun; 3 how much sun; a click names the thing */
     let t = num('t', 4), snap = true, force = true, held = params.get('pause') === '1';
     const nav = $('shots');
@@ -111,32 +125,34 @@
     SK.clock = { get time() { return clock; }, set: setClock, get day() { return dayLong; }, set day(v) { dayLong = v; } }; ctx.camera = camera; ctx.hourName = () => hour;
     const journey = SK.createJourney(ctx, camera); SK.createPanel(ctx, camera, params); SK.createMenu(ctx, camera, params, { resize, map: () => journey.toggle(true) });
     /* the air: mist lies on the low ground round about; in a wood the light stands in shafts */
-    const air = { x: 1e9, z: 1e9, base: 0, wood: 0, want: [0, 0], roof: 0 };
+    const air = { x: 1e9, z: 1e9, base: 0, wood: 0, want: [0, 0], roof: 0, roofAt: null }, ROUND_ABOUT = [0, 14, 40], OVERHEAD = [1, 7, 12];
     const breathe = (dt) => {
       const p = camera.pos;
       if (Math.hypot(p[0] - air.x, p[2] - air.z) > 4) {
         const jump = Math.hypot(p[0] - air.x, p[2] - air.z) > 30; air.x = p[0]; air.z = p[2];
-        let low = 1e9, wood = 0; for (let a = 0; a < 8; a++) for (const R of [0, 14, 40]) { const x = p[0] + Math.cos(a * 0.785) * R, z = p[2] + Math.sin(a * 0.785) * R; low = Math.min(low, ctx.land.height(x, z)); wood += ctx.land.forest(x, z).k > 0.14 ? 1 / 24 : 0; }
-        air.want = [low, wood]; if (jump) { air.base = low; air.wood = wood; }
+        let low = 1e9, wood = 0; for (let a = 0; a < 8; a++) for (const R of ROUND_ABOUT) { const x = p[0] + Math.cos(a * 0.785) * R, z = p[2] + Math.sin(a * 0.785) * R; low = Math.min(low, ctx.land.height(x, z)); wood += ctx.land.forest(x, z).k > 0.14 ? 1 / 24 : 0; }
+        air.want[0] = low; air.want[1] = wood; if (jump) { air.base = low; air.wood = wood; }
       }
       /* The eye answers to the roof over one's own head, not to a wood forty steps away: so from the field the wood is dark, a few steps in it opens, and whoever walks out is dazzled for a moment */
-      { let r = 0; for (let a = 0; a < 8; a++) for (const R of [1, 7, 12]) r += ctx.land.forest(p[0] + Math.cos(a * 0.785) * R, p[2] + Math.sin(a * 0.785) * R).k > 0.14 ? 1 / 24 : 0; air.roof = air.roof + (r - air.roof) * (1 - Math.exp(-dt * (r > air.roof ? 0.75 : 2.4))); if (!(air.roofAt && Math.hypot(p[0] - air.roofAt[0], p[2] - air.roofAt[1]) < 30)) air.roof = r; air.roofAt = [p[0], p[2]]; }
+      { let r = 0; for (let a = 0; a < 8; a++) for (const R of OVERHEAD) r += ctx.land.forest(p[0] + Math.cos(a * 0.785) * R, p[2] + Math.sin(a * 0.785) * R).k > 0.14 ? 1 / 24 : 0; air.roof = air.roof + (r - air.roof) * (1 - Math.exp(-dt * (r > air.roof ? 0.75 : 2.4))); if (!(air.roofAt && Math.hypot(p[0] - air.roofAt[0], p[2] - air.roofAt[1]) < 30)) air.roof = r; if (!air.roofAt) air.roofAt = [0, 0]; air.roofAt[0] = p[0]; air.roofAt[1] = p[2]; }
       const k = 1 - Math.exp(-dt * 0.7); air.base += (air.want[0] - air.base) * k; air.wood += (air.want[1] - air.wood) * k;
     };
     /* the walker, as often as the screen is drawn */
     const walk = (dt) => { breathe(dt); camera.update(dt); camera.matrices(canvas.width / canvas.height); if (!held) journey.update(dt); };
-    /* one picture of the valley, as pieces of work. It is drawn for where the eye stood at its start, so that is written down */
+    /* one picture of the valley, as pieces of work. It is drawn for where the eye stood at its start, so that is written down: into the same few arrays every time, which stay as they are until the next picture begins */
+    const eyeAt = [0, 0, 0], viewAt = new Float32Array(16), seen = { viewProj: new Float32Array(16), view: new Float32Array(16), proj: new Float32Array(16), camPos: [0, 0, 0] }, WIND = [0.55, 0.23, 0.7], put3 = (to, a) => { to[0] = a[0]; to[1] = a[1]; to[2] = a[2]; return to; };
     const picture = (dt, turning = [0, 0]) => {
       tick_(dt);
-      ctx.sunDir = sky.sunDir; ctx.fresh = force; SK.eye = camera.pos.slice(); SK.viewNow = camera.viewProj.slice();
+      ctx.sunDir = sky.sunDir; ctx.fresh = force; SK.eye = put3(eyeAt, camera.pos); viewAt.set(camera.viewProj); SK.viewNow = viewAt;
       for (const m of modules) {
         if (m.failed || !m.update) continue;
         const t0_ = SK.TRACE && performance.now(); try { m.update(ctx, t, dt); if (SK.TRACE && performance.now() - t0_ > 2) (SK.SLOW = SK.SLOW || []).push([+performance.now().toFixed(0), 'update ' + m.name, +(performance.now() - t0_).toFixed(1)]); } catch (err) { m.failed = true; errors.push(`${m.name}: ${err.message}`); console.error(err); }
       }
       const under = 1 - SK.smooth(12, 30, camera.pos[1] - ctx.land.height(camera.pos[0], camera.pos[2]));      /* the eye opens under the crowns, not high over them */
+      seen.viewProj.set(camera.viewProj); seen.view.set(camera.view); seen.proj.set(camera.proj); put3(seen.camPos, camera.renderPos);
       const work = engine.steps({
-        viewProj: camera.viewProj.slice(), view: camera.view.slice(), proj: camera.proj.slice(), turning: Math.max(SK.smooth(0.04, 0.2, Math.hypot(turning[0], turning[1])), SK.smooth(0.15, 0.7, Math.hypot(turning[2] || 0, turning[4] || 0)))      /* on the move every picture stands alone: nothing old is laid into it, so nothing is soft */, camPos: camera.renderPos.slice(), time: t % 3600, dt, sky,
-        take: SK.TAKE || num('take', 0.12), wind: [0.55, 0.23, 0.7], spots: camera.spots(), forceShadows: force,
+        viewProj: seen.viewProj, view: seen.view, proj: seen.proj, turning: Math.max(SK.smooth(0.04, 0.2, Math.hypot(turning[0], turning[1])), SK.smooth(0.15, 0.7, Math.hypot(turning[2] || 0, turning[4] || 0)))      /* on the move every picture stands alone: nothing old is laid into it, so nothing is soft */, camPos: seen.camPos, time: t % 3600, dt, sky,
+        take: SK.TAKE || num('take', 0.12), wind: WIND, spots: camera.spots(), forceShadows: force,
         aa, cardBias: Math.log2(engine.size[0] / canvas.width) - 0.6,
         occlusion: true, volumeSteps: num('fog', SK.PROFILE.fog) + Math.round(8 * air.wood), volumeReach: 75 - 27 * air.wood, wooded: SK.smooth(0.25, 0.8, air.roof), woodish: SK.smooth(0.05, 0.40, air.wood), beams: num('beams', 2.4) * SK.smooth(0.3, 0.85, air.wood), flare: num('flare', 1), mist: (daylight ? sky.mist : hour === 'morning' ? 0.012 : hour === 'evening' ? 0.0026 : 0) + SK.smooth(0.12, 0.7, air.wood) * 0.0012,
         mistBase: air.base + (daylight ? sky.mistUp : hour === 'morning' ? 2.5 : 4) + air.wood * 4, bloom: SK.mix(0.09 + 0.025 * under * SK.smooth(0.25, 0.8, air.wood), 0.24, SK.indoor ? SK.indoor.k : 0) /* in the dark of a room a flame has a glow about it */, bloomThreshold: SK.mix(1.15, 0.85, SK.indoor ? SK.indoor.k : 0), /* one camera for wood and field: in the shade of trees it is darker because it is, and the eye opens a little, slowly (FS_ADAPT) */ exposure: SK.mix(sky.exposure, 0.74, SK.indoor ? SK.indoor.k : 0) /* a flame is as bright at noon as at dusk: within doors the camera is the same at every hour */ * (1 + (0.30 + 0.35 * under) * SK.smooth(0.0, 1.0, air.roof)) * (1 + 0.8 * (sky.stars || 0) * air.roof * (1 - (SK.indoor ? SK.indoor.k : 0))) * (1 + (SK.ROOM.eye * ((SK.roomHold = held || snap), SK.roomEye || 1) - 1) * (SK.indoor ? SK.indoor.k : 0)), snapExposure: snap,
@@ -149,11 +165,13 @@
     const tell = (now) => { turns.push(now); while (turns[0] < now - 2000) turns.shift(); if (!engine.prof.on || now - sheetAt < 1000) return; sheetAt = now; engine.prof.poll(); const q = engine.prof.table(); engine.prof.clear(); if (q.pictures) sheet.textContent = `${(turns.length / 2).toFixed(0)} turns/s, ${q.pictures} whole pictures/s\none whole picture ${q.sum} ms\n` + Object.entries(q.ms).sort((a, b) => b[1] - a[1]).map(([k, v]) => k.padEnd(13) + v.toFixed(2).padStart(7)).join('\n'); };
     const frame = (dt) => { walk(dt); for (const _ of picture(dt)); engine.show(t % 3600); };
     /* how fast the head turns and the feet walk: on the move the newest picture counts for more */
-    const going = { at: null, v: [0, 0, 0, 0, 0] };
+    const going = { at: [0, 0, 0, 0, 0], begun: false, v: [0, 0, 0, 0, 0] }, gone = [0, 0, 0, 0, 0];
     const pace = (dt) => {
-      const now = [camera.yaw, camera.pitch, ...camera.pos], k = 1 - Math.exp(-dt / 0.045), was = going.at; going.at = now; if (!was) return;
-      const d = now.map((x, i) => x - was[i]); d[0] -= Math.round(d[0] / (2 * Math.PI)) * 2 * Math.PI; if (Math.abs(d[0]) > 1.2 || Math.hypot(d[2], d[3], d[4]) > 2) { going.v.fill(0); return; }
-      d.forEach((x, i) => { going.v[i] += (x / dt - going.v[i]) * k; });
+      const was = going.at, d = gone, p = camera.pos, k = 1 - Math.exp(-dt / 0.045), begun = going.begun;
+      d[0] = camera.yaw - was[0]; d[1] = camera.pitch - was[1]; d[2] = p[0] - was[2]; d[3] = p[1] - was[3]; d[4] = p[2] - was[4];
+      was[0] = camera.yaw; was[1] = camera.pitch; was[2] = p[0]; was[3] = p[1]; was[4] = p[2]; going.begun = true; if (!begun) return;
+      d[0] -= Math.round(d[0] / (2 * Math.PI)) * 2 * Math.PI; if (Math.abs(d[0]) > 1.2 || Math.hypot(d[2], d[3], d[4]) > 2) { going.v.fill(0); return; }
+      for (let i = 0; i < 5; i++) going.v[i] += (d[i] / dt - going.v[i]) * k;
     };
     /* One turn: the whole valley is drawn, once, for where the eye stands now, and that is what is shown */
     const turn = (dt) => { walk(dt); pace(dt); for (const _ of picture(dt, going.v)); engine.show(t % 3600); };
@@ -164,32 +182,62 @@
     const asleep = new Set(); let stale = false, drawnAt = 0;
     SK.rest = (why, on = true) => { if (on) asleep.add(why); else asleep.delete(why); SK.paused = asleep.size > 0; return [...asleep]; };
     SK.rest.again = () => { stale = true; }; SK.rest.drawn = () => drawnAt;
-    /* ---------- the loop: every picture whole and true, 60 a second at most ---------- */
+    /* ---------- the loop: every picture whole and true, as many a second as the screen shows ---------- */
+    /* It was sixty a second at most, by passing over any turn of the screen that came sooner than 12 ms after the last picture: on a screen of 144 turns a second that is every other turn, 72 pictures,
+       whatever the card could do.   ?fps=60 holds it to so many */
+    const least = num('fps', 0) > 0 ? 1000 / num('fps', 0) - 1.5 : 0;
     /* Medium and phone: the picture takes as many points as the machine can carry. Looked at every second and a half; a step that proved too dear is not tried again, so it settles after a few and stays */
     const times = []; let barred = Infinity, wait = 0;
     const suit = (ms) => {
       const S = SK.PROFILE.steps; if (!S || params.has('scale') || ms > 400) return; times.push(ms); if (times.length < 45 && times.reduce((a, b) => a + b, 0) < 1500) return;
       const mid = times.sort((a, b) => a - b)[times.length >> 1], i = S.indexOf(SK.PROFILE.px); times.length = 0; if (i < 0 || wait-- > 0) return;
-      let to = i; if (mid > 30 && i > 0) { barred = i; to = i - 1; } else if (mid < 19 && i + 1 < Math.min(S.length, barred) && S[i] < canvas.width * canvas.height) to = i + 1;
+      /* down: to the first step that is fewer points than are drawn now (in a small window the steps above that change nothing, and going through them one by one took a quarter of a minute) */
+      let to = i; if (mid > 30 && i > 0) { const drawn = engine.size[0] * engine.size[1]; to = i - 1; while (to > 0 && S[to] >= drawn) to--; barred = to + 1; } else if (mid < 19 && i + 1 < Math.min(S.length, barred) && S[i] < canvas.width * canvas.height) to = i + 1;
       if (to !== i) { SK.PROFILE.px = S[to]; wait = 1; resize(); }
     };
+    /* ---------- the card is not ours alone ---------- */
+    /* The desktop and every other program are drawn by the same card. Its work is handed over in pieces, and a piece once begun is not broken off: a picture that keeps the card for a tenth of a second keeps
+       everything else on the machine waiting for a tenth of a second, and pictures sent one upon the other leave it no gap at all. Then the whole computer crawls, whatever card it has: a strong card only
+       means that Ultra is chosen, at the screen's full size, which asks as much of it as it has.
+       So (1) a picture is followed by a fence, and the card is asked, without waiting, whether it is through. A picture that took it longer than 28 ms is never followed at once by the next: first the card
+       must be through, and then it is left alone for a quarter of the time it was kept. Fast pictures are not touched. (2) When the window is not the one being worked in, eight pictures a second are
+       enough.   ?rest=0: neither, for measuring */
+    const sharing = params.get('rest') !== '0'; let fence = null, sentAt = 0, cardMs = 0, restUntil = 0;
+    /* asked every few milliseconds, between the pictures: asked only when a picture begins, a card that took 25 ms would seem to have taken 40, and quick pictures would be held back as slow ones */
+    const watch = () => {
+      if (!fence) return; const now = performance.now(), r = gl.clientWaitSync(fence, 0, 0);
+      if (r === gl.TIMEOUT_EXPIRED && !gl.isContextLost() && now - sentAt < 4000) { setTimeout(watch, 4); return; }
+      gl.deleteSync(fence); fence = null; if (r === gl.TIMEOUT_EXPIRED || r === gl.WAIT_FAILED) return;
+      cardMs = now - sentAt; if (cardMs > 28) restUntil = now + 0.25 * Math.min(cardMs, 250);
+    };
+    /* still at it? Where pictures are slow (the last one was, or this one is by now) the card is waited for; where they are quick the next may follow at once */
+    const cardBusy = (now) => sharing && !!fence && (cardMs > 28 || now - sentAt > 28);
+    const fenced = () => { if (!sharing || fence) return; fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); sentAt = performance.now(); if (fence) setTimeout(watch, 4); };      /* one fence at a time: the oldest picture still out is the one that is timed */
+    SK.card = () => ({ ms: Math.round(cardMs), sharing });
     let last = performance.now(), gap = 33;
     const loop = (now) => {
       requestAnimationFrame(loop);
       const elapsed = now - last;
-      if (held || elapsed < 12) return;
+      if (held || elapsed < least) return;
+      if (sharing && !SK.paused && (cardBusy(now) || now < restUntil || (elapsed < 125 && !document.hasFocus()))) return;
       if (SK.paused) { last = now; if (window.innerWidth !== sized[0] || window.innerHeight !== sized[1] || (window.devicePixelRatio || 1) !== density) { resize(); stale = true; } if (!stale) return; stale = false; snap = true; drawnAt++; frame(1 / 60); return; }
       last = now; drawnAt++;
       if (window.innerWidth !== sized[0] || window.innerHeight !== sized[1] || (window.devicePixelRatio || 1) !== density) resize();
       const dt = Math.min(0.1, elapsed / 1000);
       t += dt;
-      turn(dt); tell(now); SK.countTurn(elapsed); suit(elapsed);
+      turn(dt); fenced(); tell(now); SK.countTurn(elapsed); if (!sharing || document.hasFocus()) suit(elapsed);      /* eight pictures a second in a window nobody works in say nothing about the machine */
       if (elapsed < 400) gap += (elapsed - gap) * 0.08;
     };
 
     await progress('Opening the gates', 0.99);
     { const C = params.has('slow') ? engine.customs : [], was = []; for (const c of C) for (const f of ['draw', 'drawShadow']) if (c[f]) { const g = c[f]; was.push([c, f, g]); c[f] = function (...a) { const t0 = performance.now(), v = g.apply(this, a); engine.finish(); timings['1st ' + c.name + ' ' + f] = Math.round((timings['1st ' + c.name + ' ' + f] || 0) + performance.now() - t0); return v; }; }
-      for (let i = 0; i < 3; i++) { const t0 = performance.now(); frame(1 / 60); if (C.length) engine.finish(); timings['frame' + (i + 1)] = Math.round(performance.now() - t0); await pause(); } for (const [c, f, g] of was) c[f] = g; }
+      /* The first picture is where every shader is drawn with for the first time, and under Direct3D (Chrome and Edge on Windows) that is when it is truly compiled: three quarters of a minute of work for the card in all.
+         Drawn in one go, that held the whole page, and everything else that shares the card with it, until it was through. So the first pictures are handed over a piece at a time, and after each piece the page waits for the
+         card without holding anything (a fence, asked about between turns of the page). ?slow=1 measures each part with a hard wait instead, as before */
+      const drained = async () => { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!s) return; gl.flush(); for (let n = 0; n < 6000 && !gl.isContextLost() && gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED; n++) await new Promise((r) => setTimeout(r, 25)); gl.deleteSync(s); };
+      const gently = async (dt, list) => { walk(dt); const w = picture(dt); for (;;) { engine.now = ''; const t0 = performance.now(), r = w.next(), cpu = performance.now() - t0; if (r.done) break; const name = engine.now || 'part ' + r.value; await drained(); if (list) list.push([name, Math.round(cpu), Math.round(performance.now() - t0)]); } engine.now = ''; const t0 = performance.now(); engine.show(t % 3600); await drained(); if (list) list.push(['show', 0, Math.round(performance.now() - t0)]); };
+      for (let i = 0; i < 3; i++) { const t0 = performance.now(); if (C.length) { frame(1 / 60); engine.finish(); } else await gently(1 / 60, i ? null : (timings.firstPicture = []));      /* firstPicture: [piece, ms the page was held, ms until the card was through] */ timings['frame' + (i + 1)] = Math.round(performance.now() - t0); await pause(); } for (const [c, f, g] of was) c[f] = g; }
+    timings.programs = SK.Program.remember(); early.clear();      /* a file nobody came for is let go */
     if (params.has('prof')) prof(true);
     $('loader').classList.add('done');
     requestAnimationFrame(loop);

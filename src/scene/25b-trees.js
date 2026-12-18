@@ -1,5 +1,5 @@
 /* Draws the trees. They are grown beforehand with ProcThreeTree (MIT, SamG-Coder and
-   contributors; tools/trees) and packed in assets/trees.bin.
+   contributors; tools/trees) and packed in assets/trees_hero4.bin.
    A leaf has one size, in metres, at every distance. Only the way it is drawn changes:
      A  near: every twig a card of real leaves, about 10 000 a tree
      B  middle: whole boughs, whose pictures show the same leaves at the same size, and twigs at the rim
@@ -607,9 +607,9 @@ void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) di
 
   /* ---------- reading the file ---------- */
 
-  /* reads assets/trees.bin: { trees: [{ name, height, radius, trunk, ... }], byName } */
+  /* reads assets/trees_hero4.bin: { trees: [{ name, height, radius, trunk, ... }], byName } */
   SK.loadTrees = async () => {
-    const res = await fetch(SK.treesUrl || 'assets/trees_hero4.bin'); if (!res.ok) throw new Error('assets/trees.bin is missing');
+    const res = await fetch(SK.treesUrl || 'assets/trees_hero4.bin'); if (!res.ok) throw new Error('assets/trees_hero4.bin is missing');
     const buf = await res.arrayBuffer(), n = new DataView(buf).getUint32(0, true);
     const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n;
     const part = ([at, len]) => new Uint8Array(buf, base + at, len);
@@ -622,13 +622,15 @@ void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) di
   };
 
   const plane = new Float32Array(24);
-  const planesOf = (m) => { const f = SK.m4.frustum(m); for (let i = 0; i < 6; i++) { const p = f[i], l = Math.hypot(p[0], p[1], p[2]) || 1; for (let a = 0; a < 4; a++) plane[i * 4 + a] = p[a] / l; } };
+  const six = SK.m4.sixPlanes(), planesOf = (m) => { const f = SK.m4.planes(m, six); for (let i = 0; i < 6; i++) { const p = f[i]; for (let a = 0; a < 4; a++) plane[i * 4 + a] = p[a]; } };
   /* 0 outside, 1 cut by the edge, 2 wholly inside */
   const inView = (x, y, z, r) => { let k = 2; for (let i = 0; i < 24; i += 4) { const d = plane[i] * x + plane[i + 1] * y + plane[i + 2] * z + plane[i + 3]; if (d < -r) return 0; if (d < r) k = 1; } return k; };
 
   /* trees: { v (kind), x, y, z, s, yaw, phase, tint } */
   /* What is left between a picture and the mesh it stands for, measured kind by kind (tools/look/lodtest.py): how light its leaves are painted */
   const FIT = [[/^juniper/, 0.54], [/^hazel_c/, 1.32], [/^hazel/, 1.26], [/^oak_y/, 1.65], [/^elder/, 1.26], [/^rose/, 1.10], [/^thorn/, 1.55], [/^sallow/, 1.24], [/^cherry/, 1.10], [/^willow/, 0.84], [/^linden/, 0.88], [/^apple/, 0.92], [/^alder/, 0.94], [/^ash/, 0.96], [/^spruce/, 1.02], [/./, 1]];
+  /* the light of the crowns takes the Direct3D compiler 38 s, and its text is known now: begun when the page starts and not when the wood is built, twenty-five seconds in, the first picture need not wait for it (01-gl, expect) */
+  if (SK.Program.expect) SK.Program.expect(SK.GLSL_FULLSCREEN_VS, FS_LIGHT, 'trees-light');
   SK.treeRenderer = (ctx, lib, trees, beyond) => {
     const { gl, engine } = ctx, T = lib.trees, V = T.length, M = SK.m4, needled = (t) => (t.species === 4 || t.species === 5 ? 1 : 0);
     if (V > MAX) throw new Error('more kinds of tree than the shader has room for');
@@ -723,7 +725,6 @@ void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) di
     SK.fetchPictures = () => { const long_ = (w) => w.parts.reduce((n, p) => n + p[1] * p[1], 0); let all = new Uint8Array(waiting_.reduce((n, w) => Math.max(n, long_(w)), 0));      /* one sheet for all of them: a new one each time was 1.2 GB that nobody swept up */
       for (const w of waiting_.splice(0)) { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, w.box); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, all, 0, long_(w)); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(w.box);
       unit(15, gl.TEXTURE_2D_ARRAY, w.to); for (const [k, q, from] of w.parts) gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, k, 0, 0, w.layer, q, q, 1, FMT, all.subarray(from, from + q * q)); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } };
-    SK.treePictures = groups;
     /* ---------- squares of trees ---------- */
     /* All trees lie in one table, square by square and in each the tall before the small, twelve numbers a
        tree as the graphics card reads them. A frame only copies rows; nothing is made anew */

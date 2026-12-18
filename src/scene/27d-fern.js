@@ -156,12 +156,12 @@ void main(){
         const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); SK.glx.buffer(gl, new Float32Array(v)); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0); SK.glx.buffer(gl, new Uint16Array(ix), gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
         gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(5 + i); gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(5 + i, 1); } gl.bindVertexArray(null); return { vao, buf, count: ix.length, n: 0, data: new Float32Array(STRIDE * 256) }; });
       const push = (l, d, q, share) => { if ((l.n + 1) * STRIDE > l.data.length) { const b = new Float32Array(l.data.length * 2); b.set(l.data); l.data = b; } const o = l.n++ * STRIDE; for (let i = 0; i < 7; i++) l.data[o + i] = d[q + i]; l.data[o + 7] = share; };
-      const FAR = 78, NEAR = 5.5, MID = 18; let last = null;
+      const FAR = 78, NEAR = 5.5, MID = 18, six = SK.m4.sixPlanes(); let last = null;
       const gather = (frame) => {
-        const cam = frame.camPos, planes = SK.m4.frustum(frame.viewProj), R = Math.ceil(FAR / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL); for (const l of LEVELS) l.n = 0;
+        const cam = frame.camPos, planes = SK.m4.frustum(frame.viewProj, six), R = Math.ceil(FAR / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL); for (const l of LEVELS) l.n = 0;
         for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
           const x = i * CELL, z = j * CELL, flat = Math.hypot(Math.max(x - cam[0], 0, cam[0] - x - CELL), Math.max(z - cam[2], 0, cam[2] - z - CELL)); if (flat > FAR || Math.abs(x) > 600 || Math.abs(z) > 600) continue; const y = G.height(x + 2, z + 2), pad = 1.8 + flat * 0.05;
-          if (flat > 9 && !SK.m4.visible(planes, [x - pad, y - 4, z - pad], [x + CELL + pad, y + 5, z + CELL + pad])) continue; const key = (i + 512) * 1024 + j + 512; let c = cells.get(key); if (!c) cells.set(key, (c = lay(i, j)));
+          if (flat > 9 && !SK.m4.visibleBox(planes, x - pad, y - 4, z - pad, x + CELL + pad, y + 5, z + CELL + pad)) continue; const key = (i + 512) * 1024 + j + 512; let c = cells.get(key); if (!c) cells.set(key, (c = lay(i, j)));
           for (let q = 0; q < c.length; q += STRIDE) { const d = Math.hypot(c[q] - cam[0], c[q + 1] - cam[1], c[q + 2] - cam[2]), end = FAR * (0.62 + 0.38 * c[q + 5]); if (d >= end) continue; const ease = 1 - SK.smooth(end * 0.9, end, d), e0 = NEAR * (0.9 + 0.2 * c[q + 5]), e1 = MID * (0.9 + 0.2 * c[q + 5]), f0 = SK.smooth(e0 * 0.94, e0 * 1.06, d), f1 = SK.smooth(e1 * 0.94, e1 * 1.06, d);
             if (f0 < 0.98) push(LEVELS[0], c, q, f0 > 0.02 ? 1 - f0 : 1); if (f0 > 0.02 && f1 < 0.98) push(LEVELS[1], c, q, f0 < 0.98 ? -f0 : f1 > 0.02 ? 1 - f1 : 1); if (f1 > 0.02) push(LEVELS[2], c, q, f1 < 0.98 ? -f1 : ease > 0.98 ? 1 : ease); }
         }

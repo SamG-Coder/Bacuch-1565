@@ -417,7 +417,7 @@ void main(){ SKSurface s; s.albedo = vColor; s.N = s.Ng = normalize(vNormal); s.
           if (shells) p.set('uShell', sh / shells); for (const [R, big, from, m, t] of runs) { if (shells && cam && 1.3 * (1 - SK.smooth(3.5, 5.5, Math.hypot(t.mid[0] - cam[0], t.mid[1] - cam[1], t.mid[2] - cam[2]) - t.ball)) < (sh / shells) * 0.8) continue;      /* no stem on the nearest stone of this kind is that high */ p.set('uLo', R.lo).set('uSpan', R.span).set('uBasalt', /^(face|outcrop)/.test(R.name) ? 1 : 0).set('uLayer', R.layer); for (const l of big.parts || [big]) { if (big.parts && pl && m === 1 && !block(l, t, pl)) continue; gl.bindVertexArray(l.vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let a = 0; a < 3; a++) gl.vertexAttribPointer(5 + a, 4, gl.FLOAT, false, 48, from * 48 + a * 16); gl.drawElementsInstanced(gl.TRIANGLES, l.n, l.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0, m); tris += (l.n / 3) * m; } } }
         gl.disable(gl.CULL_FACE); gl.bindVertexArray(null); return [runs.length, tris];
       };
-      const planesOf = (m) => SK.m4.frustum(m).map((p) => { const l = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / l, p[1] / l, p[2] / l, p[3] / l]; });
+      const six = SK.m4.sixPlanes(), planesOf = (m) => SK.m4.planes(m, six);
       const seen = (pl, t) => { const m = t.mid; for (let i = 0; i < 6; i++) { const p = pl[i]; if (p[0] * m[0] + p[1] * m[1] + p[2] * m[2] + p[3] < -t.ball) return false; } return true; };
       for (const t of list) { const c = turn(t.q, t.R.lo.map((v, i) => (v + t.R.hi[i]) / 2)); t.mid = [t.x + c[0] * t.s, t.y + c[1] * t.s, t.z + c[2] * t.s]; }
       /* squares of ground, so that what is behind one's back or too far off to be seen is passed over in one step */
