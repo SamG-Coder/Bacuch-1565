@@ -24,4 +24,8 @@
   try { SK.KEPT = JSON.parse(localStorage.getItem('bacuch-nastavenia') || '{}') || {}; } catch (e) { SK.KEPT = {}; }      /* what was chosen in the menu (98d) */
   const want = q.get('profil') || (q.get('pause') === '1' ? '' : SK.KEPT.profil) || (phone ? 'mobil' : byCard(SK.CARD)), key = { medium: 'stredny', mobile: 'mobil', iphone: 'mobil' }[want] || want; SK.PROFILE = Object.assign({ key: P[key] ? key : 'ultra' }, P[key] || P.ultra); SK.PHONE = phone;
   for (const k of ['px', 'veg', 'far', 'map', 'fog', 'out', 'near']) if (q.has('p_' + k)) if (k === 'px') SK.PROFILE.steps = null, SK.PROFILE.px = Number(q.get('p_px')); else SK.PROFILE[k] = Number(q.get('p_' + k));
+  /* Profiling hooks only (?perf=name,name or SK.perf('name', true)). Nothing here runs unless a key is set; rendering is unchanged when SK.PERF is empty. */
+  SK.PERF = {};
+  for (const k of (q.get('perf') || '').split(',').filter(Boolean)) SK.PERF[k] = true;
+  SK.perf = (k, on = true) => { if (on) SK.PERF[k] = true; else delete SK.PERF[k]; return !!SK.PERF[k]; };
 })();

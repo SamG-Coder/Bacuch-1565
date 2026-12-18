@@ -52,6 +52,7 @@ SKWorld sk_wideWorld(vec3 P){
   return w;
 }
 SKWorld sk_worldAsk(vec3 P){
+  ${SK.PERF && SK.PERF.flatWorld ? 'SKWorld w0; w0.r = w0.g = w0.b = vec4(0.0); w0.k = w0.wood = w0.near_ = 0.0; return w0;' : ''}
   /* wholly inside the fine net the wide ones have no say: they are not asked then */
   if (uWorldNear.w > 0.5) { vec2 u_ = (P.xz - uWorldNear.xy) * uWorldNear.z; float e_ = min(min(u_.x, 1.0 - u_.x), min(u_.y, 1.0 - u_.y)), h_ = (P.y - sk_occ(P.xz).a) / NEAR_H_;
     if (e_ >= 0.14 && h_ <= 0.80) { SKWorld w; vec3 v = vec3(u_.x * NEAR_U_, (NEAR_Y_ + clamp(h_ * NEAR_N_, 0.5, NEAR_N_ - 0.5)) / NEAR_T_, u_.y * NEAR_O_), o = vec3(0.0, 0.0, NEAR_O_); w.r = textureLod(uWorld, v, 0.0); w.g = textureLod(uWorld, v + o, 0.0); w.b = textureLod(uWorld, v + 2.0 * o, 0.0); w.r *= uWorldGain.y; w.g *= uWorldGain.y; w.b *= uWorldGain.y; w.k = w.near_ = 1.0; w.wood = sk_occ(P.xz).r; return w; } }

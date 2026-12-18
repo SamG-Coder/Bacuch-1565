@@ -34,6 +34,7 @@ float tr_leafShadow(vec3 P){
 float tr_place(vec3 P){ float size = 0.07 * exp2(floor(log2(max(length(P - uCamPos) * 0.12, 1.0)))); vec3 k = fract(floor(P / size) * vec3(0.1031, 0.1030, 0.0973)); k += dot(k, k.yxz + 33.33); return fract((k.x + k.y) * k.z); }
 float tr_behind = 0.0;      /* the one sharp look tr_deep took last: how far behind the first leaf this one hangs, in metres */
 float tr_deep(vec3 P, float thick){
+  ${SK.PERF && SK.PERF.flatCrownShadow ? 'return 1.0;' : ''}
   vec3 q; int c = sk_sheet(P, 0.3, q); if (c > 3) return sk_farSun(P + uSunDir * 1.5) * 0.7;
   float size = uShadowSize[c], over = 0.5 / size, ref = uShadowAt[c].z - q.z, w = max(0.045, size / 1500.0), sum = 0.0, dice = tr_place(P) * 6.2831853; vec2 uv = (q.xy - uShadowAt[c].xy) * over + 0.5;
   float off_ = length(P - uCamPos); int looks_ = off_ < 36.0 ? 6 : off_ < 90.0 ? 4 : 3;      /* many where single leaves are seen, few where the round of the crown says the rest */
@@ -49,6 +50,7 @@ float tr_deep(vec3 P, float thick){
 }
 float tr_glow(vec3 P, float vis){
   if (K_crownLeaf > 0.0 && length(P - uCamPos) > 11.0) return exp(-tr_behind * 2.4);      /* asked a moment ago and a hand aside: the same answer, and three looks at the map saved for every leaf from ten steps on */
+  ${SK.PERF && SK.PERF.flatCrownShadow ? 'return vis;' : ''}
   vec3 q; int c = sk_sheet(P, 0.3, q); if (c > 2) return vis * vis;
   float size = uShadowSize[c], over = 0.5 / size, ref = uShadowAt[c].z - q.z, w = max(0.035, size / 2048.0), sum = 0.0; vec2 uv = (q.xy - uShadowAt[c].xy) * over + 0.5;
   for (int i = 0; i < 3; i++) { vec2 o = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-0.5, 0.87) : vec2(-0.5, -0.87); sum += exp(-max(ref - textureLod(uShadowZ, vec3(uv + o * w * over, uShadowLayer[c]), 0.0).r * uShadowSpan[c] - 0.05 - size * 0.0015, 0.0) * 2.4); }
@@ -291,7 +293,7 @@ vec3 sk_verdure(vec3 c, float sun, float k){
 float sk_sunOf(vec3 P, vec3 Ng, float taps){ vec4 v = texelFetch(uSunSeen, ivec2(gl_FragCoord.xy), 0); sk_terms |= 1; sk_gap = v.g; return v.r; }
 #else
 #define SUN_HERE 1.0
-float sk_sunOf(vec3 P, vec3 Ng, float taps){ return sk_shadowLooks(P, Ng, taps); }
+float sk_sunOf(vec3 P, vec3 Ng, float taps){ ${SK.PERF && SK.PERF.flatShadow ? 'return 1.0;' : 'return sk_shadowLooks(P, Ng, taps);'} }
 #endif
 vec3 evaluateLighting(SKMatter m){
   float bushy_ = 0.0; SKSurface s = m.s; int kind = m.kind; float own = m.own, dist = m.dist, taps = 8.0; vec2 alike = m.alike; vec3 at = s.P, lit;

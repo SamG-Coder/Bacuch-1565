@@ -359,6 +359,7 @@ float sk_rowSun = 1.0;      /* how much sun is left for a stem so deep in the wo
 float sk_blur = 0.0, sk_gap = 30.0;      /* how soft the last shadow asked for was, and how far off stands what threw it */
 float sk_lookIn(vec3 P, vec3 Ng, float taps, float dice, int c, vec3 q);
 float sk_shadowLooks(vec3 P, vec3 Ng, float taps){
+  ${SK.PERF && SK.PERF.flatShadow ? 'return 1.0;' : ''}
   taps = min(taps, 2.0 + 2.0 * uSunQ);
   float dice = sk_ign(gl_FragCoord.xy + uShadowTurn);
   vec3 q; int c = sk_sheet(P, dice, q);
@@ -441,6 +442,7 @@ float sk_shadow(vec3 P, vec3 Ng){ return sk_shadowTaps(P, Ng, 9.0); }
 /* one look, for fog, water, and whatever is too small to have an edge */
 float sk_fastIn(int c, vec3 q){ float size = uShadowSize[c]; return texture(uShadowMap, vec4((q.xy - uShadowAt[c].xy) * 0.5 / size + 0.5, uShadowLayer[c], (uShadowAt[c].z - q.z - 0.035 - size * 0.0012) / uShadowSpan[c])); }
 float sk_shadowFast(vec3 P){
+  ${SK.PERF && SK.PERF.flatShadow ? 'return 1.0;' : ''}
   vec3 q; int c = sk_sheet(P, 0.3, q);
   if (c > 3) return sk_farSun(P + uSunDir * 2.4);
   float w = sk_band, lit = sk_fastIn(c, q);
@@ -897,14 +899,16 @@ vec3 evaluateLighting(SKSurface s){ return evaluateLighting(s, sk_shadowTaps(s.P
           for (let n = 0; n < SLICES[i]; n++) { into(spare, j.vp, draw, i, n, SLICES[i]); gl.flush(); }      /* each slice handed to the card at once. It used to be followed by readPixels, which held the page until the card was through: a stall at every fresh map */
           finish(j); if (keep) { job = null; spotAt[keep.i] = [1e9, 0, 1e9]; } };
         const gone = (i) => (spots[i] ? Math.hypot(spots[i][0] - spotAt[i][0], spots[i][1] - spotAt[i][1], spots[i][2] - spotAt[i][2]) : 0);
+        const PF = SK.PERF || {}, noAll = !!PF.noShadowMaps;
         let fresh = false;
-        for (let i = 0; i < 4; i++) if (spots[i] && (force || gone(i) > RADII[i] * 0.6 || turned(viewDir[i]) > 0.08)) { now(i); if (!i) fresh = true; }
-        if (!job) { let most = 1, who = -1; for (let i = 0; i < 4; i++) { const k = spots[i] ? Math.max(gone(i) / STEP[i], turned(viewDir[i]) / LAG[i]) : 0; if (k > most) { most = k; who = i; } } if (who >= 0) job = begin(who); }      /* whichever lags the most: the finest one first, always, let the wide ones fall behind until they had to be done at one blow */
-        if (job && tick % 3) { const L_ = SK.STEPLOG; if (L_) L_.job = 'map' + job.i + '.' + job.n; into(spare, job.vp, draw, job.i, job.n, SLICES[job.i]); if (++job.n >= SLICES[job.i]) { const j = job; job = null; finish(j); } }
+        if (!noAll && !PF.noShadowFull) for (let i = 0; i < 4; i++) if (spots[i] && (force || gone(i) > RADII[i] * 0.6 || turned(viewDir[i]) > 0.08)) { now(i); if (!i) fresh = true; }
+        if (!noAll && !PF.noShadowFull && !PF.noShadowJob) { if (!job) { let most = 1, who = -1; for (let i = 0; i < 4; i++) { const k = spots[i] ? Math.max(gone(i) / STEP[i], turned(viewDir[i]) / LAG[i]) : 0; if (k > most) { most = k; who = i; } } if (who >= 0) job = begin(who); }      /* whichever lags the most: the finest one first, always, let the wide ones fall behind until they had to be done at one blow */
+          if (job && tick % 3) { const L_ = SK.STEPLOG; if (L_) L_.job = 'map' + job.i + '.' + job.n; into(spare, job.vp, draw, job.i, job.n, SLICES[job.i]); if (++job.n >= SLICES[job.i]) { const j = job; job = null; finish(j); } } }
         half.set(RADII); if (!spots[0]) { half[0] = 1e-6; spotAt[0] = [1e9, 0, 1e9]; }
-        else { /* what sways, over the still map, every picture and with the picture's own wind: once in three it stood still for two pictures */ copyDepth(still, layer[0]); into(layer[0], stillVp, draw, 0, -1); at.set(stillAt, 0); views.set(stillView, 0); }
+        else { /* what sways, over the still map, every picture and with the picture's own wind: once in three it stood still for two pictures */
+          if (!noAll && !PF.noSway) { if (!PF.noCopy) copyDepth(still, layer[0]); into(layer[0], stillVp, draw, 0, -1); } at.set(stillAt, 0); views.set(stillView, 0); }
         if (!spots[0]) skyEyeOn = 0;
-        else if (fresh || !skyEyeOn || tick % 3 === 1) {
+        else if (!noAll && !PF.noSkyEye && (fresh || !skyEyeOn || tick % 3 === 1)) {
           const r = 12, c = M.transformPoint(skyView, spots[0]), texel = r * 2 / MAP; c[0] = Math.round(c[0] / texel) * texel; c[1] = Math.round(c[1] / texel) * texel;
           skyEye.set(M.multiply(M.create(), M.ortho(M.create(), c[0] - r, c[0] + r, c[1] - r, c[1] + r, -c[2] - 10, -c[2] + 14), skyView)); into(6, skyEye, draw, 0, -2, 1, true); skyEyeOn = 1;
         }

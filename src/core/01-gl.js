@@ -125,12 +125,21 @@ float sk_grassCast(float d){ return 1.0 - smoothstep(${SK.GRASS_CAST}.0 - 6.0, $
     constructor(gl, vs, fs, name) {
       this.gl = gl;
       this.name = name || 'program';
+      /* profiling only (?perf=flatLight): replace the lighting evaluation of the two full-screen light passes with a constant */
+      if (SK.PERF && SK.PERF.flatLight && /^(plate-light|trees-light)/.test(this.name)) fs = fs.replace(/evaluateLighting\(m\)/g, 'vec3(0.18)');
+      if (SK.PERF && SK.PERF.overdraw && /\bout vec4 g0\b/.test(fs) && /\bout vec4 g2\b/.test(fs)) {
+        const C_ = 'vec4(0.00392156862745098, 0.0, 0.0, 1.0)';
+        fs = fs.replace(/void sk_plate\(SKSurface s, float own, int kind\)\{[\s\S]*?\n\}/, `void sk_plate(SKSurface s, float own, int kind){ g0 = ${C_}; g1 = vec4(0.0); g2 = vec4(0.0); }`);
+        fs = fs.replace(/void sk_plateLive\(SKSurface s, float own, int kind, bool near_, vec2 moved\)\{[\s\S]*?\n\}/, `void sk_plateLive(SKSurface s, float own, int kind, bool near_, vec2 moved){ g0 = ${C_}; g1 = vec4(0.0); g2 = vec4(0.0); }`);
+        fs = fs.replace(/\bg0\s*=\s*vec4\([^;]*\);/g, `g0 = ${C_};`).replace(/\bg1\s*=\s*vec4\([^;]*\);/g, 'g1 = vec4(0.0);').replace(/\bg2\s*=\s*vec4\([^;]*\);/g, 'g2 = vec4(0.0);');
+      }
       const key = memory.list ? textKey(vs, fs) : '', had = key ? memory.made.get(key) : null;      /* made already, from the texts of the last visit? */
       if (had) { memory.made.delete(key); memory.given++; this.p = had.p; this.parts = had.parts; }
       else { const m = build(gl, vs, fs); this.p = m.p; this.parts = m.parts; if (key) memory.seen.add(key); }
       if (memory.list) memory.list.push([this.name, vs, fs]);
       this.names = null; born.push(this); if (warmth.on && !(had && had.warmed)) warmSoon(this, fs);
       if (SK.oneByOne) this.finish();      /* ?shaders=one: as it was before, for comparing */
+      if (SK.PERF && SK.PERF.registry) { this.src = { vs, fs }; (SK.PROGRAMS = SK.PROGRAMS || []).push(this); }
     }
     /* did it work, and what are its numbers called */
     finish() {
@@ -230,6 +239,14 @@ float sk_grassCast(float d){ return 1.0 - smoothstep(${SK.GRASS_CAST}.0 - 6.0, $
       { const p = /[?&]oldflat=1/.test(location.search) ? null : gl.getExtension('WEBGL_provoking_vertex'); if (p) p.provokingVertexWEBGL(p.FIRST_VERTEX_CONVENTION_WEBGL); SK.firstCorner = !!p; }
       gl.getExtension('KHR_parallel_shader_compile'); SK.oneByOne = /[?&]shaders=one/.test(location.search);
       if (/[?&]mem=1/.test(location.search)) SK.memoryLedger(gl);
+      /* profiling only (?perf=overdraw): count every plate fragment with additive blending, no depth test */
+      if (SK.PERF && SK.PERF.overdraw) {
+        const en = gl.enable.bind(gl), di = gl.disable.bind(gl), dm = gl.depthMask.bind(gl);
+        gl.enable = (c) => { if (c !== gl.DEPTH_TEST) en(c); };
+        gl.disable = (c) => { if (c !== gl.DEPTH_TEST) di(c); };
+        gl.depthMask = () => dm(false);
+        di(gl.DEPTH_TEST); dm(false);
+      }
       return gl;
     },
     buffer(gl, data, usage, target) {

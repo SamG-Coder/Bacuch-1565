@@ -593,8 +593,9 @@ void main(){
       standing() { const n = sheet.used, rows = Math.ceil(n / BW), px = new Uint32Array(BW * rows * 4); let up = 0; gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.fbo); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, BW, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); for (let i = 0; i < n; i++) if (px[i * 4 + 3]) up++; return [n, up]; },
       settings(used, frame, sun) { used.set('uKmax', cfg.kmax).set('uD0', cfg.d0).set('uExp', cfg.exp).set('uRange', cfg.range).set('uFloor', cfg.floor).set('uPixel', sun ? 0 : 1.4 / (frame.proj[5] * engine.size[1])); },
       prepare(frame, vp, planes) {
-        packed = this.gather(frame, null, planes); if (packed) this.bake(frame, vp, sheet);
-        if (sunSheet) { packedSun = this.gather(frame, 'all'); if (packedSun) this.bake(frame, EVERYWHERE, sunSheet); }      /* with the picture's own wind: the shadow sways with the blade */
+        const PF = SK.PERF || {}; if (PF.noGrassPrep || PF['no_' + cfg.name]) return;
+        if (!PF.noGrassEye) { packed = this.gather(frame, null, planes); if (packed) this.bake(frame, vp, sheet); }
+        if (sunSheet && !PF.noGrassSun) { packedSun = this.gather(frame, 'all'); if (packedSun) this.bake(frame, EVERYWHERE, sunSheet); }      /* with the picture's own wind: the shadow sways with the blade */
       },
       bake(frame, vp, sheet) {
         const BH = sheet.rows, quads = sheet.quads, p = sheet.program.use(), G = SK.GROUND;
@@ -610,6 +611,7 @@ void main(){
         gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.depthMask(true); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, null); G.unbind(gl);
       },
       draw(frame, sun) {
+        const PF = SK.PERF || {}; if (PF['no_' + cfg.name] || (sun && PF.noGrassShadow)) return;
         if (sun && !forSun) return;      /* on a slower machine the blades throw no shade of their own */
         const G = SK.GROUND, cam = frame.camPos, mine = sun ? sunSheet : sheet, baked = !!mine, n = baked ? (sun ? packedSun : packed) : this.gather(frame, sun), { lists, data } = sun ? forSun : forEye;
         if (!n) return;

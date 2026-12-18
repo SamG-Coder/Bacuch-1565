@@ -409,7 +409,7 @@ void main(){
       litInst: new SK.Program(gl, '#define INSTANCED\n' + VS, FS, 'standard-instanced'),
       /* the same without a single `discard`: the chip then settles what hides what before it works out any light,
          and a wall behind a wall costs nothing */
-      light: [0, 1].map((n) => new SK.Program(gl, SK.VS_FULL || `void main(){ vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }`, (n ? '#define SK_TOUCH\n' : '#define NO_ROOMS\n#define NO_LAMPS\n') + SK.GLSL_PLATE_LIGHT(), 'plate-light')),
+      light: [0, 1].map((n) => new SK.Program(gl, SK.VS_FULL || `void main(){ vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }`, (SK.PERF && SK.PERF.noCrownsMain ? '#define NO_CROWNS\n' : '') + (n ? '#define SK_TOUCH\n' : '#define NO_ROOMS\n#define NO_LAMPS\n') + SK.GLSL_PLATE_LIGHT(), 'plate-light')),
       weave: new SK.Program(gl, SK.GLSL_FULLSCREEN_VS, FS_WEAVE(), 'weave'),
       litSolid: new SK.Program(gl, '#define INSTANCED\n' + VS, '#define SOLID\n' + FS, 'standard-solid'), depthSolid: new SK.Program(gl, '#define INSTANCED\n' + VS, 'void main(){}', 'depth-solid'),
       depth: new SK.Program(gl, VS, FS_DEPTH, 'depth'),
@@ -560,7 +560,7 @@ void main(){
         lighting.setUniforms(p, f);
       },
       /* draw what things are into the plates, then call light() to paint them into the scene */
-      plates() { gl.bindFramebuffer(gl.FRAMEBUFFER, targets.plateFbo); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); },
+      plates() { gl.bindFramebuffer(gl.FRAMEBUFFER, targets.plateFbo); if (SK.PERF && SK.PERF.overdraw) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } else gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); },
       /* The light is worked out at one point in four, a different one with each picture, and the other three are woven in from their neighbours until their own turn comes: four pictures make it whole.
          That holds while one stands. On the move the temporal pass keeps two pictures and no more (09, ON THE MOVE), so half the points of a blade of grass wore the light of the ground behind it: moving grass
          went dark and speckled (owner, 18 December). So wherever every point of the screen is drawn, every point works out its own light, always; measured on an RTX 5080 at Ultra, 7.7 ms a picture became 8.7.
@@ -612,7 +612,7 @@ void main(){
       show(time) { return engine.prof.around('show', () => post.show(time, canvas.width, canvas.height)); },
       /* after a pause, in which the screen was drawn to: back to the plates, or to the scene */
       early() { if (post.early) post.early(); },      /* what would otherwise be made at the first picture */
-      again(plates) { gl.bindFramebuffer(gl.FRAMEBUFFER, plates ? targets.plateFbo : targets.msaa); gl.viewport(0, 0, size[0], size[1]); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); },
+      again(plates) { if (SK.PERF && SK.PERF.overdraw) { gl.bindFramebuffer(gl.FRAMEBUFFER, targets.plateFbo); gl.viewport(0, 0, size[0], size[1]); gl.colorMask(true, true, true, true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.CULL_FACE); return; } gl.bindFramebuffer(gl.FRAMEBUFFER, plates ? targets.plateFbo : targets.msaa); gl.viewport(0, 0, size[0], size[1]); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); },
       /* The picture in pieces. Each yield says how much of the work (of about a hundred parts) lies behind it: between two
          pieces the screen may be drawn to, so that it never has to wait for a whole picture */
       steps(frame) { const g = engine.paint(frame), P = engine.prof; if (!P.on) return g; return { next() { P.resume(); const r = g.next(); if (r.done) P.picture(); else P.pause(); return r; }, [Symbol.iterator]() { return this; } }; },
@@ -676,7 +676,7 @@ void main(){
           for (const c of customs) if (c.visible && c.castShadow && c.drawShadow && (c.name !== 'grass' || SK.on('grassShadow')) && (slice === -2 ? (c.sways && c.name !== 'beech') || c.name === 'rocks' || c.name === 'deadwood' : slice < 0 ? c.sways : index === 0 && c.sways ? false : !slice || c.sliced)) c.drawShadow(frame, vp, index, slice, of);
         }, frame.forceShadows, frame.tick);
         { const M_ = customs.find((c) => c.name === 'models'); if (M_) lighting.lampShadows((vp) => M_.drawShadow(frame, vp, 0), frame.forceShadows); }
-        mark('trees'); frame.occlusion = SK.on('ao') ? post.occlusion() : { ready: false };
+        mark('trees'); frame.occlusion = SK.on('ao') ? post.occlusion() : { ready: false, viewProj: post.occlusion().viewProj };
         lighting.bindTextures(sky, frame.occlusion.ready ? frame.occlusion.tex : null, world);
         mark('near light'); if (!SK.NONEAR) nearLight.step(frame, engine); lighting.bindTextures(sky, frame.occlusion.ready ? frame.occlusion.tex : null, world); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D_ARRAY, textures.albedo); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D_ARRAY, textures.surface); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D_ARRAY, textures.foliage); mark('trees');
 
@@ -692,13 +692,15 @@ void main(){
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
         gl.clearColor(0, 0, 0, 1); gl.clearDepth(1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        const OV_ = SK.PERF && SK.PERF.overdraw, noBlend = () => { if (!OV_) gl.disable(gl.BLEND); };
+        if (OV_) { gl.bindFramebuffer(gl.FRAMEBUFFER, targets.plateFbo); gl.colorMask(true, true, true, true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }
         const who_ = (n) => { const W = SK.WHOS || (SK.WHOS = ['?']); let i = W.indexOf(n); if (i < 0) i = W.push(n) - 1; return i; }; SK.who = who_;
-        const draw_ = (c) => { gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); SK.WHO = who_(c.name); c.draw(frame); SK.WHO = 0; }, solid = customs.filter((c) => c.visible && c.layer === 'opaque' && c.draw);
+        const draw_ = (c) => { gl.enable(gl.DEPTH_TEST); gl.depthMask(true); noBlend(); SK.WHO = who_(c.name); c.draw(frame); SK.WHO = 0; }, solid = customs.filter((c) => c.visible && c.layer === 'opaque' && c.draw);
         /* the crowns first: what they hide is never painted */
-        for (const c of solid) if (c.name === 'trees') { gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); SK.WHO = who_(c.name); if (c.steps) yield* c.steps(frame); else c.draw(frame); SK.WHO = 0; }
+        for (const c of solid) if (c.name === 'trees') { gl.enable(gl.DEPTH_TEST); gl.depthMask(true); noBlend(); SK.WHO = who_(c.name); if (c.steps) yield* c.steps(frame); else c.draw(frame); SK.WHO = 0; }
         yield PARTS.crowns; engine.again(false);
         mark('models'); engine.plates();
-        const ready = new Set(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
+        const ready = new Set(); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); noBlend();
         for (const obj of visible) {
           const p = obj.instances ? programs.litInst : programs.lit;
           p.use();
@@ -712,7 +714,13 @@ void main(){
         /* the ground last of all: what grows on it hides most of it, and what is hidden is never painted */
         const lying = solid.filter((c) => c.plates); if (!(SK.OFF && SK.OFF.order)) { const late_ = (c) => (c.name === 'terrain' ? 3 : c.name === 'rocks' ? 2 : c.name === 'deadwood' ? 1 : 0); lying.sort((a, b) => late_(a) - late_(b)); }      /* stones and logs are dear to paint too, and grass and plants stand before them */
         for (const c of lying) { mark(c.name); draw_(c); engine.now = c.name; yield PARTS[c.name] || 0.6; engine.again(true); }
-        mark('sun'); {
+        if (SK.PERF && SK.PERF.overdraw) {
+          const w = size[0], h = size[1], px = new Uint8Array(w * h * 4);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, targets.plateFbo); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          let sum = 0, cov = 0, mx = 0; const hist = new Uint32Array(16); for (let i = 0; i < px.length; i += 4) { const v = px[i]; if (v) { sum += v; cov++; if (v > mx) mx = v; hist[Math.min(15, v >> 4)]++; } }
+          SK.OVERDRAW = { w, h, pixels: w * h, sum, covered: cov, avg: +(sum / (w * h)).toFixed(3), avgCovered: +(sum / Math.max(1, cov)).toFixed(3), coverPct: +(100 * cov / (w * h)).toFixed(1), max: mx, hist: Array.from(hist) }; return;
+        }
+        mark('sun'); if (!(SK.PERF && SK.PERF.noMainLight)) {
           const back = SK.m4.invert(backVP, frame.viewProj), [with_, plain] = lighting.about(frame.viewProj, size[0], size[1]);
           const own_ = engine.sunOwn(11); mark('light'); const L_ = own_ ? sunPrograms().light : programs.light;
           [[L_[1], with_, plain.length], [L_[0], plain, 0]].forEach(([p, boxes, more]) => { if (!boxes.length) return; p.use(); engine.bindFrame(p); p.set('uBack', back); if (own_) { gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, targets.suns[0].tex); p.set('uSunSeen', 9); } { const f = SK.GROUND && SK.GROUND.relief; gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, f ? f.tex : null); p.set('uFeet', 8).set('uFeetAt', f && !SK.NOFEET ? f.at : [1e9, 1e9, 1e9, 1e9]); } engine.light(p, 11, false, boxes, more); });
@@ -723,8 +731,8 @@ void main(){
         mark('sky');      /* 3: the sky wherever nothing was drawn */
         const inverse = SK.m4.invert(backVP, frame.viewProj);
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-        sky.draw(frame.sky, inverse, cam, frame.wooded);
-        if (SK.MOUNTAINS) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); mark('mountains'); SK.MOUNTAINS.draw(frame); gl.depthMask(false); }      /* the real ones, laid on what is left of the sky (20b) */
+        if (!(SK.PERF && SK.PERF.noSky)) sky.draw(frame.sky, inverse, cam, frame.wooded);
+        if (SK.MOUNTAINS && !(SK.PERF && SK.PERF.noMountains)) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); mark('mountains'); SK.MOUNTAINS.draw(frame); gl.depthMask(false); }      /* the real ones, laid on what is left of the sky (20b) */
 
         engine.now = 'sky'; yield 0.1;
         /* 4: water and other see-through things */
@@ -747,7 +755,7 @@ void main(){
         yield* post.run(targets.resolve, frame, engine, canvas.width, canvas.height);
         /* for the next frame, a little wider than the view: so the card never has to wait
            for one kind of work before it can begin the other */
-        ahead_();
+        if (engine.prof.on) mark('prep'); ahead_();
       },
       /* the tops of all that is built, as heights over a square of land: drawn from above, read back once */
       roofs(x0, z0, size_, F, below) {
