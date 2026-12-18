@@ -561,7 +561,11 @@ void main(){
       },
       /* draw what things are into the plates, then call light() to paint them into the scene */
       plates() { gl.bindFramebuffer(gl.FRAMEBUFFER, targets.plateFbo); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); },
-      loom() { const low = !(SK.CHECK || SK.SHOW || SK.SWAP || SK.NOLOOM), tick_ = frameNow.tick || 0, at = SPOTS[frameNow.aa === 'temporal' ? (tick_ + (tick_ >> 2)) & 3 : 0]; return low ? [2, 2, at[0], at[1]] : [1, 1, 0, 0]; },
+      /* The light is worked out at one point in four, a different one with each picture, and the other three are woven in from their neighbours until their own turn comes: four pictures make it whole.
+         That holds while one stands. On the move the temporal pass keeps two pictures and no more (09, ON THE MOVE), so half the points of a blade of grass wore the light of the ground behind it: moving grass
+         went dark and speckled (owner, 18 December). So wherever every point of the screen is drawn and the eye moves, every point works out its own light; measured on an RTX 5080 at Ultra, 7.7 ms a picture became 8.7.
+         Drawn with fewer points than the screen has (Medium, the phone) many pictures are gathered on the move as well, and the weaving stays */
+      loom() { const going = frameNow && !frameNow.few && (frameNow.moves || frameNow.turning > 0.02) && SK.LOOMGO !== 1, low = !(SK.CHECK || SK.SHOW || SK.SWAP || SK.NOLOOM || going), tick_ = frameNow.tick || 0, at = SPOTS[frameNow.aa === 'temporal' ? (tick_ + (tick_ >> 2)) & 3 : 0]; return low ? [2, 2, at[0], at[1]] : [1, 1, 0, 0]; },
       /* the sun by itself, for all that light() is about to light; false: every point must ask for itself */
       sunOwn(unit) {
         const loom = engine.loom(), on = loom[0] > 1 && SK.LIGHT.values[SK.LIGHT.names.indexOf('ownSun')] > 0.5; if (!on) { targets.sunReady = false; return false; }

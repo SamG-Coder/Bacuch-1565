@@ -38,6 +38,8 @@ python3 -m http.server 5193 --bind 127.0.0.1
 
 Then open http://127.0.0.1:5193/dev.html in Chrome, Edge or Brave. Other browsers are untested.
 
+Loading takes a minute or so. The seven largest files are fetched from the first moment, and from the second visit on the shaders are compiled from the start as well (their texts are kept in the browser), so a second visit opens sooner than the first. `?early=0` and `?recall=0` turn these off.
+
 The game data (`game-data/`, about 440 MB) is cut into parts under 50 MB, because GitHub takes no file over 100 MB. `tools/data.mjs` joins them and never writes over a file that differs.
 
 ### Quality and speed

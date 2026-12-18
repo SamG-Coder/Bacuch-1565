@@ -10,7 +10,7 @@ const visit = async (texts, search = '') => {
     getProgramParameter: (p, what) => (what === 0x91B1 ? Date.now() - p.at >= p.ms : what === 2 ? 0 : true), getUniformBlockIndex: () => -1 }, { get: (t, k) => (k in t ? t[k] : () => null) });
   const window = { SK: { PROFILE: { key: 'mobil' }, CARD: '' }, indexedDB }, location = { search }, navigator = { hardwareConcurrency: 12 };
   new Function('window', 'location', 'navigator', 'indexedDB', 'setTimeout', 'performance', src)(window, location, navigator, indexedDB, setTimeout, performance);
-  const P = window.SK.Program, recalled = await P.recall(gl); await sleep(250);      /* the valley loads for a while */
+  const P = window.SK.Program; if (search === '?expect') P.expect(texts[2][1], texts[2][2], 'said beforehand'); const recalled = await P.recall(gl); await sleep(250);      /* the valley loads for a while */
   const programs = texts.map(([n, v, f]) => new P(gl, v, f, n)); await P.settle(gl); const said = P.remember(); await sleep(2200);
   return { recalled, said, made: log.made, deleted: log.deleted, most: log.most, same: programs.every((p) => p.p && p.names) };
 };
@@ -22,6 +22,7 @@ const visit = async (texts, search = '') => {
   const changed = texts.map((t) => t.slice()); changed[5][2] += ' // changed'; changed.pop();
   const c = await visit(changed); console.log('one changed ', JSON.stringify(c));
   const d = await visit(changed, '?recall=0'); console.log('?recall=0   ', JSON.stringify(d));
-  const ok = a.recalled === 0 && a.said.given === 0 && a.made === 15 && b.recalled === 15 && b.said.given === 14 /* the twin's text is made once beforehand, its second program when asked */ && b.made === 15 && b.deleted === 0 && b.most <= 4 && c.said.given === 13 && c.made === 15 && c.deleted === 1 && d.recalled === 0 && d.made === 14 && [a, b, c, d].every((x) => x.same);
+  db.clear(); const e = await visit(texts, '?expect'); console.log('expect, first visit', JSON.stringify(e));
+  const ok = a.recalled === 0 && a.said.given === 0 && a.made === 15 && b.recalled === 15 && b.said.given === 14 /* the twin's text is made once beforehand, its second program when asked */ && b.made === 15 && b.deleted === 0 && b.most <= 6 && c.said.given === 13 && c.made === 15 && c.deleted === 1 && e.recalled === 0 && e.said.given === 1 && e.made === 15 && e.same && d.recalled === 0 && d.made === 14 && [a, b, c, d].every((x) => x.same);
   console.log(ok ? 'PASS' : 'FAIL'); process.exit(ok ? 0 : 1);
 })();

@@ -629,6 +629,8 @@ void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) di
   /* trees: { v (kind), x, y, z, s, yaw, phase, tint } */
   /* What is left between a picture and the mesh it stands for, measured kind by kind (tools/look/lodtest.py): how light its leaves are painted */
   const FIT = [[/^juniper/, 0.54], [/^hazel_c/, 1.32], [/^hazel/, 1.26], [/^oak_y/, 1.65], [/^elder/, 1.26], [/^rose/, 1.10], [/^thorn/, 1.55], [/^sallow/, 1.24], [/^cherry/, 1.10], [/^willow/, 0.84], [/^linden/, 0.88], [/^apple/, 0.92], [/^alder/, 0.94], [/^ash/, 0.96], [/^spruce/, 1.02], [/./, 1]];
+  /* the light of the crowns takes the Direct3D compiler 38 s, and its text is known now: begun when the page starts and not when the wood is built, twenty-five seconds in, the first picture need not wait for it (01-gl, expect) */
+  if (SK.Program.expect) SK.Program.expect(SK.GLSL_FULLSCREEN_VS, FS_LIGHT, 'trees-light');
   SK.treeRenderer = (ctx, lib, trees, beyond) => {
     const { gl, engine } = ctx, T = lib.trees, V = T.length, M = SK.m4, needled = (t) => (t.species === 4 || t.species === 5 ? 1 : 0);
     if (V > MAX) throw new Error('more kinds of tree than the shader has room for');

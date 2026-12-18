@@ -23,8 +23,8 @@ precision highp samplerCube;
      writes several sheets at once is compiled a second time, whole, at its first draw: that one holds the card and everything that shares the card with the page, and no cache keeps
      it. All of them fell on the first picture: terrain 6.6 s, ground-paint 10.8 s, 40 s in one piece (tools/shaderlab, 18 December 2026, RTX 5080).
      So each such program is drawn with once, as soon as its link is through, into a 1x1 framebuffer with as many sheets as it writes, of the kinds it writes: the same work for the
-     card, but beside the loading and not after it, one program at a time, and the page never waits for it. The draw leaves no trace: whatever it binds it binds back, and the numbers
-     of the samplers go back to nought. tools/shaderlab/warm.html shows that it pays: 1.9 s at the warming draw, 2 ms at every draw after it.
+     card, but beside the loading and not after it, one program at a time, and the page never waits for it. The draw leaves no trace: whatever it binds it binds back, and every sampler
+     looks again at the unit it looked at before. tools/shaderlab/warm.html shows that it pays: 1.9 s at the warming draw, 2 ms at every draw after it.
      Nowhere else is it done (?warm=1 does it anywhere, for trying; ?warm=0 nowhere) */
   const warmth = { on: /[?&]warm=1/.test(location.search) || (/Direct3D/.test(SK.CARD || '') && !/[?&]warm=0/.test(location.search)), list: [], going: false, sheets: new Map(), spare: null, asked: [], done: 0, ms: 0 };
   /* what a fragment shader writes: the kind of each output, in the order of their places (flags of #define, #ifdef and #ifndef are followed; anything cleverer is taken as it stands) */
@@ -60,10 +60,12 @@ precision highp samplerCube;
     const lent = [], units = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS); let unit = 0;
     for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
       const u = gl.getActiveUniform(p, i); if (!u || !SAMPLERS.has(u.type)) continue; const loc = gl.getUniformLocation(p, u.name); if (!loc) continue;
-      const a = new Int32Array(u.size); for (let j = 0; j < u.size; j++) a[j] = unit++ % units; gl.uniform1iv(loc, a); lent.push([loc, u.size]);
+      /* what the sampler looked at before is written down and given back: a module may have told it its unit once and for all */
+      const base = u.name.replace(/\[0\]$/, ''), was = new Int32Array(u.size); for (let j = 0; j < u.size; j++) { const l = u.size > 1 ? gl.getUniformLocation(p, base + '[' + j + ']') : loc; was[j] = l ? gl.getUniform(p, l) : 0; }
+      const a = new Int32Array(u.size); for (let j = 0; j < u.size; j++) a[j] = unit++ % units; gl.uniform1iv(loc, a); lent.push([loc, was]);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    for (const [loc, size] of lent) gl.uniform1iv(loc, new Int32Array(size));
+    for (const [loc, was] of lent) gl.uniform1iv(loc, was);
     if (!was.block) gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, null); gl.bindBuffer(gl.UNIFORM_BUFFER, was.ubo);
     gl.useProgram(was.program); gl.bindVertexArray(was.vao); gl.viewport(was.view[0], was.view[1], was.view[2], was.view[3]);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was.draw); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was.read);
@@ -94,7 +96,7 @@ precision highp samplerCube;
      at a time so that the processor is left to the rest of the machine. The driver compiles them on threads of its own (KHR_parallel_shader_compile) while the valley loads. A module that then asks for a
      program with exactly that text is given the one already made. A text that has changed is compiled when it is asked for, as before; what nobody asked for is thrown away after the first picture.
      Without the extension, and on a first visit, nothing here does anything.   ?recall=0 leaves it out */
-  const memory = { on: !/[?&]recall=0/.test(location.search), gl: null, ext: null, made: new Map(), seen: new Set(), queue: [], out: [], list: null, recalled: 0, given: 0, sign: '', max: Math.max(2, Math.min(6, Math.floor((navigator.hardwareConcurrency || 4) / 3))) };
+  const memory = { on: !/[?&]recall=0/.test(location.search), gl: null, ext: null, made: new Map(), seen: new Set(), queue: [], out: [], list: null, expected: [], recalled: 0, given: 0, sign: '', max: Math.max(2, Math.min(12, Math.floor((navigator.hardwareConcurrency || 4) / 2))) };      /* max: so many at once, half the processor's threads: the three longest take forty seconds each, and the rest must get past them */
   const textKey = (vs, fs) => vs.length + ':' + vs + fs;
   const build = (gl, vs, fs) => { const compile = (type, body) => { const src = SK.GLSL_HEAD + body, s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return { s, src }; }, p = gl.createProgram(), parts = [compile(gl.VERTEX_SHADER, vs), compile(gl.FRAGMENT_SHADER, fs)]; for (const q of parts) gl.attachShader(p, q.s); gl.linkProgram(p); return { p, parts }; };
   const feed = () => {
@@ -148,11 +150,15 @@ precision highp samplerCube;
       for (const q of born.slice()) try { q.finish(); } catch (e) { wrong.push(e); }
       return wrong;
     }
+    /* A text that is known when the page is read, and takes the driver long: said here, it is handed over with the remembered ones, on a first visit too. The program made of it later must have the very same text */
+    static expect(vs, fs, name) { memory.expected.push([name, vs, fs]); }
     /* before the first program is made: hands the texts of the last visit to the driver. Gives back how many there were */
     static async recall(gl) {
       memory.gl = gl; memory.ext = gl.getExtension('KHR_parallel_shader_compile'); if (!memory.on || !memory.ext || !window.indexedDB) return 0;
       memory.list = [];
-      try { const kept = await Promise.race([shelf(), new Promise((r) => setTimeout(r, 1500))]); if (kept && kept.head === SK.GLSL_HEAD && Array.isArray(kept.list)) { memory.sign = kept.sign; memory.queue = kept.list.slice().sort((a, b) => b[2].length - a[2].length); memory.recalled = memory.queue.length; feed(); } } catch (e) { /* a browser that keeps nothing: every visit is a first one */ }
+      let kept = null; try { kept = await Promise.race([shelf(), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* a browser that keeps nothing: every visit is a first one */ }
+      if (kept && kept.head === SK.GLSL_HEAD && Array.isArray(kept.list)) { memory.sign = kept.sign; memory.recalled = kept.list.length; } else kept = null;
+      memory.queue = memory.expected.concat(kept ? kept.list : []).sort((a, b) => b[2].length - a[2].length); if (memory.queue.length) feed();      /* a text twice in it is made once (feed) */
       return memory.recalled;
     }
     /* after the first picture: throws away what nobody asked for and keeps this visit's texts for the next, if they are not the same as last time's */

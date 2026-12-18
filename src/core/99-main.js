@@ -14,6 +14,15 @@
     const progress = async (label, k) => { text.textContent = label; bar.style.transform = `scaleX(${k})`; await pause(); };
     const timed = async (name, fn) => { const t0 = performance.now(); const v = await fn(); timings[name] = Math.round(performance.now() - t0); return v; };
 
+    /* THE BIG FILES ARE ASKED FOR AT ONCE. Each was asked for only when its module's turn came, one after the other: the trees (150 MB) half a minute in. Now the seven largest are fetched from the first moment,
+       four at a time, beside everything else, and whoever asks for one of them later is handed what has come. Only a plain fetch(url) of exactly these is answered so; all else goes its usual way.   ?early=0: as it was */
+    const early = new Map(), plainFetch = window.fetch.bind(window), href = (u) => new URL(u, location.href).href;
+    if (params.get('early') !== '0') {
+      const wanted = [SK.treesUrl || 'assets/trees_hero4.bin', 'assets/scans.bin', 'assets/floor.bin', 'assets/stones.bin', 'assets/rocks_scanned.bin', 'assets/flora.bin', 'assets/hory2.bin'].map(href);
+      const next = () => { const u = wanted.shift(); if (!u) return; const p = plainFetch(u).then((r) => (r.ok ? r.blob().then((b) => new Response(b, { status: r.status, statusText: r.statusText, headers: r.headers })) : r)); early.set(u, p); p.then(next, next); };
+      for (let i = 0; i < 4; i++) next();
+      window.fetch = (input, init) => { if (typeof input === 'string' && init === undefined && !/^(data|blob):/.test(input)) { const u = href(input), had = early.get(u); if (had) { early.delete(u); return had; } const i = wanted.indexOf(u); if (i >= 0) wanted.splice(i, 1); } return plainFetch(input, init); };
+    }
     await progress('Lighting the forge', 0.03);
     const canvas = $('view');
     const gl = SK.glx.context(canvas);
@@ -80,6 +89,7 @@
     resize();
 
     SK.SHOW = Math.max(0, ['', 'direct', 'ambient', 'ao', 'shadow', 'stops', 'sunlit', 'shaded', 'seen', 'nook', 'penumbra', 'canopy', 'glow'].indexOf(params.get('show') || ''));
+    SK.TAAVIEW = num('taa', 0);      /* ?taa=1 motion, 2 depth, 3 what became of the past, 4 past against now: what the temporal pass sees (09-post) */
     SK.CHECK = num('check', 0);      /* ?check=1 red where a part of the light is missing; 2 which map answered for the sun; 3 how much sun; a click names the thing */
     let t = num('t', 4), snap = true, force = true, held = params.get('pause') === '1';
     const nav = $('shots');
@@ -224,7 +234,7 @@
       const drained = async () => { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!s) return; gl.flush(); for (let n = 0; n < 6000 && !gl.isContextLost() && gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED; n++) await new Promise((r) => setTimeout(r, 25)); gl.deleteSync(s); };
       const gently = async (dt, list) => { walk(dt); const w = picture(dt); for (;;) { engine.now = ''; const t0 = performance.now(), r = w.next(), cpu = performance.now() - t0; if (r.done) break; const name = engine.now || 'part ' + r.value; await drained(); if (list) list.push([name, Math.round(cpu), Math.round(performance.now() - t0)]); } engine.now = ''; const t0 = performance.now(); engine.show(t % 3600); await drained(); if (list) list.push(['show', 0, Math.round(performance.now() - t0)]); };
       for (let i = 0; i < 3; i++) { const t0 = performance.now(); if (C.length) { frame(1 / 60); engine.finish(); } else await gently(1 / 60, i ? null : (timings.firstPicture = []));      /* firstPicture: [piece, ms the page was held, ms until the card was through] */ timings['frame' + (i + 1)] = Math.round(performance.now() - t0); await pause(); } for (const [c, f, g] of was) c[f] = g; }
-    timings.programs = SK.Program.remember();
+    timings.programs = SK.Program.remember(); early.clear();      /* a file nobody came for is let go */
     if (params.has('prof')) prof(true);
     $('loader').classList.add('done');
     requestAnimationFrame(loop);

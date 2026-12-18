@@ -430,7 +430,7 @@ uniform highp sampler2D uDepth;
 uniform mat4 uThen;      /* from a place in this picture straight to its place in the last */
 uniform vec2 uJitter, uWasJitter;
 uniform vec2 uLin; uniform vec4 uKeen;      /* how keen the picture is made in the end (present): near at rest, far at rest, near and far on the move */
-uniform float uReset, uTake, uTurning; uniform ivec4 uLoom;
+uniform float uReset, uTake, uTurning; uniform ivec4 uLoom; uniform int uView;      /* uView: what the pass itself sees, for looking at (SK.TAAVIEW, ?taa=): 1 how far each point has moved since the last picture, 2 how far away it is, 3 what became of its past, 4 how the past differs from now */
 in vec2 vUv; out vec4 outColor;
 /* Bark, shingle and cloth may be drawn keen; a far wood is all edges already and would turn to salt and pepper, and the sky is never touched. Set against the truth in tools/lod_lab */
 float keenAt(float z, float go){ float D = uLin.y / min(z * 2.0 - 1.0 + uLin.x, -1e-6); vec2 k = mix(uKeen.xy, uKeen.zw, go); if (z > 0.9999995) return 0.0;
@@ -531,6 +531,10 @@ void main(){
     vec3 lim = spread * 0.95 + 0.006, o2 = last_ - mean, k2 = abs(o2) / lim; float m_ = max(k2.x, max(k2.y, k2.z)); if (m_ > 1.0) last_ = mean + o2 / m_;
     float fit = 1.0 - smoothstep(0.06, 0.30, abs(last_.x - sharp_.x) / (max(last_.x, sharp_.x) + 0.06)); whole_ = mix(whole_, mix(sharp_, last_, mix(0.36, 0.5, fit)), go2_);
   }
+  if (uView == 1) { vec2 m_ = move * vec2(textureSize(uPast, 0)); outColor = vec4(0.5 + m_.x * 0.05, 0.5 + m_.y * 0.05, leafy * 0.6, 0.0); return; }      /* grey: at rest; redder: moved right, greener: moved up, ten points to the full; blue: a leaf, whose own sway is counted in */
+  if (uView == 2) { float D_ = abs(uLin.y / min(nearest * 2.0 - 1.0 + uLin.x, -1e-6)); outColor = vec4(vec3(1.0 - exp(-D_ * 0.04)), 0.0); return; }      /* the nearest of the nine points about: black at the eye, white far off */
+  if (uView == 3) { outColor = vec4(clamp(out_ - 1.0, 0.0, 1.0), take, go2_, 0.0); return; }      /* red: the past lay outside what its neighbours allow and was pulled back; green: how much the new picture counts; blue: the two-picture way of the move */
+  if (uView == 4) { outColor = vec4(abs(fromY(old_) - fromY(now_)) * 4.0, 0.0); return; }
   outColor = vec4(clamp(fromY(whole_), 0.0, 1.0), keenAt(nearest, max(smoothstep(0.35, 1.5, speed), uTurning)));
 }`;
 
@@ -842,7 +846,7 @@ void main(){
         { const b = SK.m4.invert(nowInverse, frame.cleanViewProj || frame.viewProj) || nowInverse, a = pastViewProj; let off = 0; for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + r] * b[c * 4 + k]; then_[c * 4 + r] = v; off = Math.max(off, Math.abs(v - (c === r ? 1 : 0))); } if (off < 1e-6) for (let i = 0; i < 16; i++) then_[i] = i % 5 ? 0 : 1; }
         bind(8, graded.tex); bind(9, trail[turn].tex); bind(10, scene.depth); bind(11, frame.before);
         temporal.use().set('uKeen', SK.KEEN || [0.55, 0.3, 0.6, 0.42]).set('uLin', [frame.proj[10], frame.proj[14]]).set('uBefore', 11).set('uNow', 8).set('uPast', 9).set('uDepth', 10).set('uThen', then_)
-          .set('uJitter', frame.jitter || [0, 0]).set('uWasJitter', wasJitter).set('uTake', Math.max(frame.take || 0.11, (calm_ = frame.turning > 0.02 || frame.cut ? 1 : Math.min(calm_ + 1, 60)) < 2 ? 0.5 : 1 / calm_)).set('uTurning', frame.turning || 0).set('uLoom', frame.loom || [1, 1, 0, 0]).set('uReset', !trailReady || frame.cut ? 1 : 0);
+          .set('uJitter', frame.jitter || [0, 0]).set('uWasJitter', wasJitter).set('uTake', Math.max(frame.take || 0.11, (calm_ = frame.turning > 0.02 || frame.cut ? 1 : Math.min(calm_ + 1, 60)) < 2 ? 0.5 : 1 / calm_)).set('uTurning', frame.turning || 0).set('uView', SK.TAAVIEW || 0).set('uLoom', frame.loom || [1, 1, 0, 0]).set('uReset', !trailReady || frame.cut ? 1 : 0);
         bind(12, lastOne && trailReady ? lastOne.tex : graded.tex); temporal.set('uLast', 12); triangle(); bind(12, null);
         { const g = lastOne && lastOne.w === graded.w && lastOne.h === graded.h ? lastOne : target(graded.w, graded.h, true); if (lastOne && g !== lastOne) drop(lastOne); lastOne = graded; graded = g; }
         turn = kept; trailReady = true;
