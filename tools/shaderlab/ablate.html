@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ablate</title>
+<pre id="out">ablate</pre>
+<canvas id="c" width="16" height="16"></canvas>
+<script>
+/* One program compiled several times, each time with a different change to its source, WITHOUT holding anything: the link is asked about
+   (KHR_parallel_shader_compile) between turns of the page, so the compiling happens on the driver's own thread.
+   ?i=18  which program   ?set=name  loads /lab/set-name.js, which sets window.SET = [[label, (fs) => fs], ...]   ?src=dump-shaders.json */
+(async () => {
+  const q = new URLSearchParams(location.search), out = document.getElementById('out'), rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  await new Promise((r, j) => { const s = document.createElement('script'); s.src = '/lab/set-' + (q.get('set') || 'base') + '.js?' + Date.now(); s.onload = r; s.onerror = j; document.head.appendChild(s); });
+  const dump = await (await fetch('/lab/' + (q.get('src') || 'dump-shaders.json'))).json(), prog = dump.programs[Number(q.get('i') || 18)];
+  const gl = document.getElementById('c').getContext('webgl2', { antialias: false }), ext = gl.getExtension('KHR_parallel_shader_compile');
+  const R = (window.__results = { name: prog.name, i: Number(q.get('i') || 18), set: q.get('set') || 'base', parallel: !!ext, rows: [], done: false }), salt = Date.now() % 100000;
+  const post = () => fetch('/dump/ablate-' + R.i + '-' + R.set + '.json', { method: 'POST', body: JSON.stringify(R) }).catch(() => {});
+  for (const [label, change] of window.SET) {
+    out.textContent = label + ' ...\n' + R.rows.map((r) => `${String(r[1]).padStart(7)} ms  ${r[0]} ${r[2]}`).join('\n');
+    let fs; try { fs = change(prog.fs); } catch (e) { R.rows.push([label, -1, 'patch failed: ' + e.message]); continue; }
+    fs += `\n/* ${salt} ${label} */\n`;      /* never the same text twice, so nothing comes out of a cache */
+    const t0 = performance.now(), mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const v = mk(gl.VERTEX_SHADER, prog.vs), f = mk(gl.FRAGMENT_SHADER, fs), p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); gl.flush();
+    if (ext) while (!gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) await rest(50);
+    const ok = gl.getProgramParameter(p, gl.LINK_STATUS), ms = Math.round(performance.now() - t0);
+    R.rows.push([label, ms, ok ? '' : 'FAILED: ' + (gl.getProgramInfoLog(p) || gl.getShaderInfoLog(f) || '').slice(0, 400), fs.length]);
+    gl.deleteProgram(p); gl.deleteShader(v); gl.deleteShader(f); post(); await rest(200);
+  }
+  R.done = true; await post(); document.title = 'ablate done';
+  out.textContent = `${prog.name} (${R.set})\n` + R.rows.map((r) => `${String(r[1]).padStart(7)} ms  ${r[0]} ${r[2]}`).join('\n');
+})();
+</script>
