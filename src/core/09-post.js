@@ -751,7 +751,10 @@ void main(){
       show(time, outW, outH) {
         if (!shown) return false;
         gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.bindVertexArray(empty); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, outW, outH);
-        bind(14, shown.tex); present.use().set('uTex', 14).set('uSharp', shown.sharp * (SK.KEENNESS === undefined ? 1 : SK.KEENNESS)).set('uBright', SK.BRIGHT || 1).set('uOwn', shown.own ? 1 : 0).set('uTime', time); triangle(); bind(14, null); gl.bindVertexArray(null); return true;
+        /* The keenness was set by eye on a screen of two points to the CSS pixel, where a point is too small to see. On an ordinary desktop screen (one to one, 1440p) the same picture reads as soft (owner, 18 December):
+           there it is made half as keen again, less in between. Measured on the high road, edges per point: 26.8 -> about 32; the menu's own measure is laid on top as before */
+        const plain_ = 1 + 0.5 * Math.min(1, Math.max(0, 2 - (window.devicePixelRatio || 1)));
+        bind(14, shown.tex); present.use().set('uTex', 14).set('uSharp', shown.sharp * plain_ * (SK.KEENNESS === undefined ? 1 : SK.KEENNESS)).set('uBright', SK.BRIGHT || 1).set('uOwn', shown.own ? 1 : 0).set('uTime', time); triangle(); bind(14, null); gl.bindVertexArray(null); return true;
       },
       *run(scene, frame, engine, outW, outH) {
         gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.bindVertexArray(empty);

@@ -51,7 +51,7 @@ The full picture (Ultra) wants a strong graphics card. Add to the address:
 
 Measured on an Apple M1 Pro, looking down the valley from the castle: Medium about 34 ms a frame, mobile about 21 ms.
 
-The game shares the graphics card with everything else on the computer. Where a frame keeps the card longer than 28 ms, the next one waits until the card is through and has had a short rest; in a window that is not the one you are working in it draws eight frames a second. `?rest=0` turns both off, for measuring. Medium and Mobile also draw fewer pixels when frames take too long; Ultra always draws every pixel of the screen.
+The game shares the graphics card with everything else on the computer. Where a frame keeps the card longer than 28 ms, the next one waits until the card is through and has had a short rest; in a window that is not the one you are working in it draws eight frames a second. Otherwise it draws as many frames as the screen shows; `?fps=60` holds it to a number. `?rest=0` turns both off, for measuring. Medium and Mobile also draw fewer pixels when frames take too long; Ultra always draws every pixel of the screen.
 
 ### Keys
 

@@ -182,7 +182,10 @@
     const asleep = new Set(); let stale = false, drawnAt = 0;
     SK.rest = (why, on = true) => { if (on) asleep.add(why); else asleep.delete(why); SK.paused = asleep.size > 0; return [...asleep]; };
     SK.rest.again = () => { stale = true; }; SK.rest.drawn = () => drawnAt;
-    /* ---------- the loop: every picture whole and true, 60 a second at most ---------- */
+    /* ---------- the loop: every picture whole and true, as many a second as the screen shows ---------- */
+    /* It was sixty a second at most, by passing over any turn of the screen that came sooner than 12 ms after the last picture: on a screen of 144 turns a second that is every other turn, 72 pictures,
+       whatever the card could do.   ?fps=60 holds it to so many */
+    const least = num('fps', 0) > 0 ? 1000 / num('fps', 0) - 1.5 : 0;
     /* Medium and phone: the picture takes as many points as the machine can carry. Looked at every second and a half; a step that proved too dear is not tried again, so it settles after a few and stays */
     const times = []; let barred = Infinity, wait = 0;
     const suit = (ms) => {
@@ -215,7 +218,7 @@
     const loop = (now) => {
       requestAnimationFrame(loop);
       const elapsed = now - last;
-      if (held || elapsed < 12) return;
+      if (held || elapsed < least) return;
       if (sharing && !SK.paused && (cardBusy(now) || now < restUntil || (elapsed < 125 && !document.hasFocus()))) return;
       if (SK.paused) { last = now; if (window.innerWidth !== sized[0] || window.innerHeight !== sized[1] || (window.devicePixelRatio || 1) !== density) { resize(); stale = true; } if (!stale) return; stale = false; snap = true; drawnAt++; frame(1 / 60); return; }
       last = now; drawnAt++;
