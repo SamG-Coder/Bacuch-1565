@@ -156,7 +156,7 @@ void main(){
         const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); SK.glx.buffer(gl, new Float32Array(v)); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0); SK.glx.buffer(gl, new Uint16Array(ix), gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
         gl.bindBuffer(gl.ARRAY_BUFFER, buf); for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(5 + i); gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(5 + i, 1); } gl.bindVertexArray(null); return { vao, buf, count: ix.length, n: 0, data: new Float32Array(STRIDE * 256) }; });
       /* the eye's lists, and one set for each of the sun's maps and the sky's eye (slot 3): a fern just out of the picture still throws its shadow into it */
-      const LEVELS = makeLevels(), SUN = [0, 1, 2, 3].map(() => ({ levels: makeLevels(), vp: new Float32Array(16), cam: [1e9, 0, 0] }));
+      const LEVELS = makeLevels(), SUN = [0, 1, 2, 3].map(() => ({ levels: makeLevels(), sun: [0, 0, 0], cam: [1e9, 0, 0] }));
       const push = (l, d, q, share) => { if ((l.n + 1) * STRIDE > l.data.length) { const b = new Float32Array(l.data.length * 2); b.set(l.data); l.data = b; } const o = l.n++ * STRIDE; for (let i = 0; i < 7; i++) l.data[o + i] = d[q + i]; l.data[o + 7] = share; };
       const FAR = 78, NEAR = 5.5, MID = 18, six = SK.m4.sixPlanes(); let last = null;
       /* levels: whose lists are filled; sunny: culled by a map's box alone, every cell (the eye's list lets the nearest cells through unasked) */
@@ -181,8 +181,9 @@ void main(){
           LEVELS.forEach((l, i) => { if (!l.n) return; program.set('uTaps', i ? i === 1 ? 4 : 1 : 6); gl.bindVertexArray(l.vao); gl.drawElementsInstanced(gl.TRIANGLES, l.count, gl.UNSIGNED_SHORT, 0, l.n); engine.stats.drawCalls++; engine.stats.triangles += l.count / 3 * l.n; }); gl.bindVertexArray(null); free(); G.unbind(gl);
         },
         drawShadow(frame, vp, index, slice) { if (index > 2) return;
-          /* the sun's own list for this map, made anew when the map has moved or the walker has gone 0.3 m (as the eye's) */
-          const S = SUN[slice === -2 ? 3 : index], cam = frame.camPos; let same = Math.hypot(cam[0] - S.cam[0], cam[1] - S.cam[1], cam[2] - S.cam[2]) < 0.3; for (let i = 0; same && i < 16; i++) if (S.vp[i] !== vp[i]) same = false; if (!same) { S.vp.set(vp); S.cam = cam.slice(); gather(frame, vp, S.levels, true); }
+          /* the sun's own list for this map, made anew when the walker has gone 0.3 m (as the eye's) or the sun has turned. Not by the exact box: the maps follow
+             the walker a texel at a time, and the sky's eye moved nearly every picture, so the list was made anew nearly every picture */
+          const S = SUN[slice === -2 ? 3 : index], cam = frame.camPos, sd = frame.sky.sunDir; if (frame.cut || frame.forceShadows || Math.hypot(cam[0] - S.cam[0], cam[1] - S.cam[1], cam[2] - S.cam[2]) >= 0.3 || Math.hypot(sd[0] - S.sun[0], sd[1] - S.sun[1], sd[2] - S.sun[2]) >= 0.004) { S.cam[0] = cam[0]; S.cam[1] = cam[1]; S.cam[2] = cam[2]; S.sun[0] = sd[0]; S.sun[1] = sd[1]; S.sun[2] = sd[2]; gather(frame, vp, S.levels, true); }
           cast.use(); engine.bindFrame(cast); G.bind(gl, cast, true); cast.set('uViewProj', vp); bind(cast); gl.disable(gl.CULL_FACE);
           /* each fern in the shape the eye sees it in; the second map takes the far ones as well, or ferns 18 to 33 m off threw no shadow there */ for (const i of index ? [1, 2] : [0, 1]) { const l = S.levels[i]; if (!l.n) continue; gl.bindVertexArray(l.vao); gl.drawElementsInstanced(gl.TRIANGLES, l.count, gl.UNSIGNED_SHORT, 0, l.n); } gl.bindVertexArray(null); free(); },
       });

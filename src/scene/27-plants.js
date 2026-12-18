@@ -1363,7 +1363,7 @@ void main(){
         return c;
       };
       if (SK.PROFILE.far < 1) for (const n of NAMES) { KINDS[n].reach *= SK.PROFILE.far; KINDS[n].lod *= SK.PROFILE.far; }
-      const FAR = Math.max(...NAMES.map((n) => KINDS[n].reach));
+      const FAR = Math.max(...NAMES.map((n) => KINDS[n].reach)), CASTS = Math.max(...NAMES.map((n) => KINDS[n].lod)) * 0.72 * 1.25 * 1.06 + 0.9 + 0.1;      /* CASTS: the farthest a plant can stand and still be in its near shape (gather, sunGather) */
       const last = { pos: [1e9, 0, 0], dir: [0, 0, 0] };
       const tally = (SK.FLORA = { tally: { draws: 0, tris: 0, instances: 0 }, built: () => cells.size,
         /* where a kind stands round a spot, nearest first (for looking at it) */
@@ -1432,16 +1432,18 @@ void main(){
       /* SHADOW CASTERS BY THE SUN'S OWN VIEW. The shadow was thrown by the list made for the eye, so a plant just out of the picture threw none into it.
          Here each map (and the sky's eye, slot 3) has its own list, made against that map's box, of every near plant whose shadow can fall in it.
          Which shape counts as near is decided by the very test the eye's list uses. Made anew only when the map has moved or the walker has gone 0.7 m */
-      const sunSix = SK.m4.sixPlanes(), sunSide = new Float32Array(24), sunKept = [0, 1, 2, 3].map(() => ({ vp: new Float32Array(16), cam: [1e9, 0, 0] }));
+      const sunSix = SK.m4.sixPlanes(), sunSide = new Float32Array(24), sunKept = [0, 1, 2, 3].map(() => ({ sun: [0, 0, 0], cam: [1e9, 0, 0] }));
       const sunGather = (frameNow, vp, index, slot) => {
-        const k = sunKept[slot], cam = frameNow.camPos; let same = Math.hypot(cam[0] - k.cam[0], cam[1] - k.cam[1], cam[2] - k.cam[2]) < 0.7 && !missing; for (let i = 0; same && i < 16; i++) if (k.vp[i] !== vp[i]) same = false; if (same) return;
-        k.vp.set(vp); k.cam = cam.slice();
+        /* the maps follow the walker a texel at a time (the sky's eye nearly every picture): what counts is how far the walker went and whether the sun turned, never the exact box */
+        const k = sunKept[slot], cam = frameNow.camPos, sd = frameNow.sky.sunDir; if (!frameNow.cut && !frameNow.forceShadows && !missing && Math.hypot(cam[0] - k.cam[0], cam[1] - k.cam[1], cam[2] - k.cam[2]) < 0.7 && Math.hypot(sd[0] - k.sun[0], sd[1] - k.sun[1], sd[2] - k.sun[2]) < 0.004) return;
+        k.cam[0] = cam[0]; k.cam[1] = cam[1]; k.cam[2] = cam[2]; k.sun[0] = sd[0]; k.sun[1] = sd[1]; k.sun[2] = sd[2];
         const planes = SK.m4.frustum(vp, sunSix); for (let i = 0; i < 6; i++) { const p = planes[i], w = Math.hypot(p[0], p[1], p[2]) || 1; for (let q = 0; q < 4; q++) sunSide[i * 4 + q] = p[q] / w; }
         for (const b of batches.values()) if (b.sun) b.sun[slot].n = 0;
-        const R = Math.ceil(FAR / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL);
+        /* only plants in their near shape cast (the test below), and none of those stands farther than CASTS: no need to look at the cells out to 73 m */
+        const R = Math.ceil(CASTS / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL);
         for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
           const c = cells.get((i + 512) * 1024 + (j + 512)); if (!c || !c.lists.length) continue;
-          const d = Math.hypot(Math.max(c.min[0] - cam[0], 0, cam[0] - c.max[0]), Math.max(c.min[2] - cam[2], 0, cam[2] - c.max[2])); if (d > FAR) continue;
+          const d = Math.hypot(Math.max(c.min[0] - cam[0], 0, cam[0] - c.max[0]), Math.max(c.min[2] - cam[2], 0, cam[2] - c.max[2])); if (d > CASTS) continue;
           if (!SK.m4.visibleBox(planes, c.min[0], c.min[1], c.min[2], c.max[0], c.max[1], c.max[2])) continue;
           for (const l of c.lists) {
             const b = l.batch; if (!b || !b.sun || (b.small && index > 1)) continue; const K = b.kind, D = l.data, all = D.length, S = b.sun[slot];
@@ -1449,7 +1451,7 @@ void main(){
             for (let o = 0; o < all; o += STRIDE) {
               const dx = D[o] - cam[0], dy = D[o + 1] - cam[1], dz = D[o + 2] - cam[2], far = Math.sqrt(dx * dx + dy * dy + dz * dz), roll = D[o + 5], turn = roll * 7.13, fine = K.lod * 0.72 * (0.9 + 0.35 * (turn - Math.floor(turn)));
               if (far > K.reach * (0.66 + 0.34 * roll) + 1.5 || far >= fine * 1.06 + 0.9) continue;
-              let out = false; for (let q = 0; q < 24; q += 4) if (sunSide[q] * D[o] + sunSide[q + 1] * D[o + 1] + sunSide[q + 2] * D[o + 2] + sunSide[q + 3] < -1.6) { out = true; break; } if (out) continue;
+              let out = false; for (let q = 0; q < 24; q += 4) if (sunSide[q] * D[o] + sunSide[q + 1] * D[o + 1] + sunSide[q + 2] * D[o + 2] + sunSide[q + 3] < -1.6) { out = true; break; } if (out) continue;      /* 1.6 m to spare: a plant's own size and the 0.7 m the walker may go before the list is made anew */
               for (let q = 0; q < STRIDE; q++) S.data[S.n * STRIDE + q] = D[o + q]; S.n++;
             }
           }

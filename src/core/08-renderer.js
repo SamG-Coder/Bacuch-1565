@@ -685,7 +685,7 @@ void main(){
         frame.planes = planes;
         /* what is worked out a frame ahead (see below), done now only when the view has jumped */
         const ahead_ = () => { const p = aheadProj; p.set(frame.proj); p[0] *= 0.87; p[5] *= 0.87; const vp = SK.m4.multiply(aheadVP, p, frame.view), wide = SK.m4.frustum(vp, aheadPlanes); for (const c of customs) if (c.visible && c.prepare) c.prepare(frame, vp, wide); };
-        if (frame.cut || frame.swing) ahead_();
+        const readyNow = frame.cut || frame.swing; if (readyNow) ahead_();
         const visible = inSight; visible.length = 0; for (const o of objects) if (o.visible && !(o.maxDistance && o.dist > o.maxDistance) && SK.m4.visible(planes, o.bounds.min, o.bounds.max)) visible.push(o); visible.sort(nearer);
         gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaa);
         gl.viewport(0, 0, size[0], size[1]);
@@ -755,7 +755,7 @@ void main(){
         yield* post.run(targets.resolve, frame, engine, canvas.width, canvas.height);
         /* for the next frame, a little wider than the view: so the card never has to wait
            for one kind of work before it can begin the other */
-        if (engine.prof.on) mark('prep'); ahead_();
+        if (engine.prof.on) mark('prep'); if (!readyNow) ahead_();      /* after a jump or a swing it was done at the start of this frame, for this very view: done twice, the grass and the plants were gathered and baked twice a frame while turning */
       },
       /* the tops of all that is built, as heights over a square of land: drawn from above, read back once */
       roofs(x0, z0, size_, F, below) {

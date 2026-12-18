@@ -101,9 +101,9 @@
               let seen = n - 1; if (index < 2) { const d = Math.max(0, Math.hypot(t.c[0] - cam[0], t.c[1] - cam[1], t.c[2] - cam[2]) / zoom - t.k.r * 0.5), R = t.k.o.reach, wide = SK.clamp(t.big, 0.8, 1.6); seen = 0; while (seen < n - 1 && d > R[seen] * 0.78 * wide * 1.06 + 1.5) seen++; }      /* by its distance: this map is painted before the picture has chosen */
               t.k.out[index < 2 && seen && t.k.o.cast ? n : seen].push(t, 1); } }
           const p = engine.programs.depthInst, S = engine.programs.depthSolid; p.use().set('uViewProj', vp).set('uTime', frame.time).set('uWind', frame.wind).set('uFoliage', 10); S.use().set('uViewProj', vp);
-          /* both programs write depth alone: whatever framebuffer is bound, its colour buffers are switched off for them, or Direct3D refuses the draw ("active draw buffers with missing fragment shader outputs", known issue 11) */
-          const fb_ = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), was_ = fb_ ? gl.getParameter(gl.DRAW_BUFFER0) : 0; if (fb_ && was_ !== gl.NONE) gl.drawBuffers([gl.NONE]);
-          const o = flush(p, S); if (fb_ && was_ !== gl.NONE) gl.drawBuffers([was_]); engine.stats.shadowCalls += o[0]; engine.stats.shadowTriangles += o[1];
+          /* both programs write depth alone: colour buffers off for them, or Direct3D refuses the draw ("active draw buffers with missing fragment shader outputs", known issue 11) */
+          gl.drawBuffers([gl.NONE]);      /* every caller binds a depth-only framebuffer of its own (the sun's sheets, the lamps', the roofs'), so this is never the screen; no asking the driver what is bound, which waits for it */
+          const o = flush(p, S); engine.stats.shadowCalls += o[0]; engine.stats.shadowTriangles += o[1];
         },
       });
     },
