@@ -61,7 +61,7 @@
     /* ---------- sizing ---------- */
     /* Every picture is built up at the screen's own full size out of many smaller ones, each drawn a
        part of a pixel aside (a temporal upscaler, as in Unreal and CryEngine). How many points of it
-       are drawn anew each frame: all of them, always. There is one quality, the best one, and nothing here lowers it */
+       are drawn anew each frame: all of them, as long as the card turns out a picture in a thirtieth of a second; where it cannot, fewer (suit, below; the menu can hold it at all of them) */
     const aa = 'temporal'; if (params.has('aa')) SK.AA = params.get('aa');
     let sized = [0, 0], density = 0;
     const resize = () => {
@@ -176,20 +176,41 @@
     const suit = (ms) => {
       const S = SK.PROFILE.steps; if (!S || params.has('scale') || ms > 400) return; times.push(ms); if (times.length < 45 && times.reduce((a, b) => a + b, 0) < 1500) return;
       const mid = times.sort((a, b) => a - b)[times.length >> 1], i = S.indexOf(SK.PROFILE.px); times.length = 0; if (i < 0 || wait-- > 0) return;
-      let to = i; if (mid > 30 && i > 0) { barred = i; to = i - 1; } else if (mid < 19 && i + 1 < Math.min(S.length, barred) && S[i] < canvas.width * canvas.height) to = i + 1;
+      /* down: to the first step that is fewer points than are drawn now (in a small window the steps above that change nothing, and going through them one by one took a quarter of a minute) */
+      let to = i; if (mid > 30 && i > 0) { const drawn = engine.size[0] * engine.size[1]; to = i - 1; while (to > 0 && S[to] >= drawn) to--; barred = to + 1; } else if (mid < 19 && i + 1 < Math.min(S.length, barred) && S[i] < canvas.width * canvas.height) to = i + 1;
       if (to !== i) { SK.PROFILE.px = S[to]; wait = 1; resize(); }
     };
+    /* ---------- the card is not ours alone ---------- */
+    /* The desktop and every other program are drawn by the same card. Its work is handed over in pieces, and a piece once begun is not broken off: a picture that keeps the card for a tenth of a second keeps
+       everything else on the machine waiting for a tenth of a second, and pictures sent one upon the other leave it no gap at all. Then the whole computer crawls, whatever card it has: a strong card only
+       means that Ultra is chosen, at the screen's full size, which asks as much of it as it has.
+       So (1) a picture is followed by a fence, and the card is asked, without waiting, whether it is through. A picture that took it longer than 28 ms is never followed at once by the next: first the card
+       must be through, and then it is left alone for a quarter of the time it was kept. Fast pictures are not touched. (2) When the window is not the one being worked in, eight pictures a second are
+       enough. (3) Ultra, too, now draws fewer points when a picture takes too long (PROFILE.steps, suit above), as Medium always did.   ?rest=0: none of (1) and (2), for measuring */
+    const sharing = params.get('rest') !== '0'; let fence = null, sentAt = 0, cardMs = 0, restUntil = 0;
+    /* asked every few milliseconds, between the pictures: asked only when a picture begins, a card that took 25 ms would seem to have taken 40, and quick pictures would be held back as slow ones */
+    const watch = () => {
+      if (!fence) return; const now = performance.now(), r = gl.clientWaitSync(fence, 0, 0);
+      if (r === gl.TIMEOUT_EXPIRED && !gl.isContextLost() && now - sentAt < 4000) { setTimeout(watch, 4); return; }
+      gl.deleteSync(fence); fence = null; if (r === gl.TIMEOUT_EXPIRED || r === gl.WAIT_FAILED) return;
+      cardMs = now - sentAt; if (cardMs > 28) restUntil = now + 0.25 * Math.min(cardMs, 250);
+    };
+    /* still at it? Where pictures are slow (the last one was, or this one is by now) the card is waited for; where they are quick the next may follow at once */
+    const cardBusy = (now) => sharing && !!fence && (cardMs > 28 || now - sentAt > 28);
+    const fenced = () => { if (!sharing || fence) return; fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); sentAt = performance.now(); if (fence) setTimeout(watch, 4); };      /* one fence at a time: the oldest picture still out is the one that is timed */
+    SK.card = () => ({ ms: Math.round(cardMs), sharing });
     let last = performance.now(), gap = 33;
     const loop = (now) => {
       requestAnimationFrame(loop);
       const elapsed = now - last;
       if (held || elapsed < 12) return;
+      if (sharing && !SK.paused && (cardBusy(now) || now < restUntil || (elapsed < 125 && !document.hasFocus()))) return;
       if (SK.paused) { last = now; if (window.innerWidth !== sized[0] || window.innerHeight !== sized[1] || (window.devicePixelRatio || 1) !== density) { resize(); stale = true; } if (!stale) return; stale = false; snap = true; drawnAt++; frame(1 / 60); return; }
       last = now; drawnAt++;
       if (window.innerWidth !== sized[0] || window.innerHeight !== sized[1] || (window.devicePixelRatio || 1) !== density) resize();
       const dt = Math.min(0.1, elapsed / 1000);
       t += dt;
-      turn(dt); tell(now); SK.countTurn(elapsed); suit(elapsed);
+      turn(dt); fenced(); tell(now); SK.countTurn(elapsed); if (!sharing || document.hasFocus()) suit(elapsed);      /* eight pictures a second in a window nobody works in say nothing about the machine */
       if (elapsed < 400) gap += (elapsed - gap) * 0.08;
     };
 
