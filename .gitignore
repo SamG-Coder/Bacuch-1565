@@ -9,3 +9,4 @@ tools/.shot-queue/
 dev*.html
 __pycache__/
 shots-light/
+tools/shaderlab/dump-*.json

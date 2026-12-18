@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>shader lab</title>
+<pre id="out">shader lab</pre>
+<canvas id="c" width="16" height="16"></canvas>
+<script>
+/* Compiles the game's shader programs one at a time, away from the game, and times each: how long the link takes and how long the first draw takes.
+   ?src=dump-shaders.json  which list     ?only=18,49   which programs (by index)     ?names=terrain,water  or by name
+   ?patch=name             runs /lab/patch-name.js first: it sets window.PATCH = (fs, vs, name) => [fs, vs]
+   ?tag=x                  results are posted to /dump/results-x.json     ?gap=300 ms of rest between programs */
+(async () => {
+  const q = new URLSearchParams(location.search), out = document.getElementById('out'), say = (s) => { out.textContent = s; };
+  const tag = q.get('tag') || 'base', gap = Number(q.get('gap') || 300), rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (q.get('patch')) await new Promise((r, j) => { const s = document.createElement('script'); s.src = '/lab/patch-' + q.get('patch') + '.js'; s.onload = r; s.onerror = j; document.head.appendChild(s); });
+  const dump = await (await fetch('/lab/' + (q.get('src') || 'dump-shaders.json'))).json();
+  const gl = document.getElementById('c').getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+  gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); { const p = gl.getExtension('WEBGL_provoking_vertex'); if (p) p.provokingVertexWEBGL(p.FIRST_VERTEX_CONVENTION_WEBGL); }
+  const info = gl.getExtension('WEBGL_debug_renderer_info'), card = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?';
+  const only = q.get('only') ? q.get('only').split(',').map(Number) : null, names = q.get('names') ? q.get('names').split(',') : null;
+  const picks = dump.programs.map((p, i) => [p, i]).filter(([p, i]) => (only ? only.includes(i) : names ? names.includes(p.name) : true));
+  const ubo = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, ubo); gl.bufferData(gl.UNIFORM_BUFFER, 65536, gl.STATIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
+  const results = (window.__results = { tag, card, done: false, rows: [] });
+  const post = () => fetch('/dump/results-' + tag + '.json', { method: 'POST', body: JSON.stringify(results) }).catch(() => {});
+  const SAMPLERS = new Set([gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_ARRAY_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D, gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D, gl.UNSIGNED_INT_SAMPLER_CUBE, gl.UNSIGNED_INT_SAMPLER_2D_ARRAY]);
+  for (const [prog, index] of picks) {
+    let fs = prog.fs, vs = prog.vs; if (window.PATCH) [fs, vs] = window.PATCH(fs, vs, prog.name);
+    const row = { i: index, name: prog.name, fsLen: fs.length, vsLen: vs.length };
+    say(`${results.rows.length + 1}/${picks.length}  ${prog.name}`); await rest(gap);
+    try {
+      const t0 = performance.now(), mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+      const v = mk(gl.VERTEX_SHADER, vs), f = mk(gl.FRAGMENT_SHADER, fs), p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+      const ok = gl.getProgramParameter(p, gl.LINK_STATUS); row.link = Math.round(performance.now() - t0);
+      if (!ok) { row.error = (gl.getProgramInfoLog(p) || gl.getShaderInfoLog(f) || gl.getShaderInfoLog(v) || '').slice(0, 300); }
+      else {
+        await rest(30); const t1 = performance.now(); gl.useProgram(p);
+        { const b = gl.getUniformBlockIndex(p, 'SkRooms'); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 0); }
+        let unit = 0; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); row.uniforms = n;
+        for (let k = 0; k < n; k++) { const u = gl.getActiveUniform(p, k); if (!SAMPLERS.has(u.type)) continue; const loc = gl.getUniformLocation(p, u.name); if (!loc) continue; if (u.size > 1) { const a = new Int32Array(u.size); for (let j = 0; j < u.size; j++) a[j] = unit++; gl.uniform1iv(loc, a); } else gl.uniform1i(loc, unit++); }
+        row.samplers = unit;
+        const outs = Math.max(1, (fs.match(/layout *\( *location *= *\d+ *\) *out\b/g) || []).length), fb = gl.createFramebuffer(), tex = []; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.activeTexture(gl.TEXTURE0 + 31);
+        for (let k = 0; k < outs; k++) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, 4, 4); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, t, 0); tex.push(t); }
+        gl.bindTexture(gl.TEXTURE_2D, null); gl.drawBuffers(tex.map((_, k) => gl.COLOR_ATTACHMENT0 + k)); gl.viewport(0, 0, 4, 4); row.outs = outs;
+        while (gl.getError());
+        gl.drawArrays(gl.TRIANGLES, 0, 3); const err = gl.getError(); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, new Float32Array(4));
+        row.draw = Math.round(performance.now() - t1); if (err) row.drawError = '0x' + err.toString(16);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); tex.forEach((t) => gl.deleteTexture(t));
+      }
+      gl.useProgram(null); gl.deleteProgram(p); gl.deleteShader(v); gl.deleteShader(f);
+    } catch (e) { row.error = String(e).slice(0, 300); }
+    results.rows.push(row); if (results.rows.length % 8 === 0) post();
+  }
+  results.done = true; results.total = { link: results.rows.reduce((s, r) => s + (r.link || 0), 0), draw: results.rows.reduce((s, r) => s + (r.draw || 0), 0) };
+  await post(); document.title = 'lab done'; say('done  link ' + results.total.link + ' ms  draw ' + results.total.draw + ' ms\n' + results.rows.slice().sort((a, b) => (b.link + (b.draw || 0)) - (a.link + (a.draw || 0))).slice(0, 40).map((r) => `${String(r.i).padStart(3)} ${r.name.padEnd(22)} link ${String(r.link).padStart(6)}  draw ${String(r.draw).padStart(6)} ${r.drawError || ''} ${r.error || ''}`).join('\n'));
+})();
+</script>

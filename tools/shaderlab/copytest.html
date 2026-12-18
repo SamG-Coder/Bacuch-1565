@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>copy test</title>
+<pre id="out">copy test</pre>
+<canvas id="c" width="16" height="16"></canvas>
+<script>
+/* The near light ends by laying 336 sheets (112 x 40) of one RGBA16F volume into another (288 x 136 x 864). How long does that take with
+   gl.copyTexSubImage3D, a call a sheet, as it was, and how long drawn, as SK.copySheets (src/core/06b-world-light.js) does it now? And are the numbers the same?
+   ?n=336 how many sheets   ?old=0 leaves the old way out (it may hold the page for many seconds) */
+(async () => {
+  const q = new URLSearchParams(location.search), out = document.getElementById('out'), rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  const gl = document.getElementById('c').getContext('webgl2', { antialias: false }); gl.getExtension('EXT_color_buffer_float');
+  const NN = 112, MH = 40, n = Number(q.get('n') || NN * 3), N = 288, TALL = 136, Y = 96, R = (window.__results = { n, done: false });
+  const volume = (w, h, d, data) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, w, h, d); if (data) gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, w, h, d, gl.RGBA, gl.FLOAT, data); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.LINEAR); gl.bindTexture(gl.TEXTURE_3D, null); return t; };
+  const src = new Float32Array(NN * MH * NN * 3 * 4); for (let i = 0; i < src.length; i++) src[i] = ((i * 2654435761) >>> 0) % 4096 / 256;      /* exact in half floats */
+  const from = volume(NN, MH, NN * 3, src), toOld = volume(N, TALL, N * 3, null), toNew = volume(N, TALL, N * 3, null);
+  const own = gl.createFramebuffer(), ot = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, ot); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1); gl.bindFramebuffer(gl.FRAMEBUFFER, own); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ot, 0);
+  const px = new Uint8Array(4), wait = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, own); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
+  const mk = (type, s) => { const o = gl.createShader(type); gl.shaderSource(o, s); gl.compileShader(o); return o; }, p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }'));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; precision highp int; precision highp sampler3D;\nuniform highp sampler3D uFrom; uniform int uZ, uY; out vec4 outColor;\nvoid main(){ outColor = texelFetch(uFrom, ivec3(int(gl_FragCoord.x), int(gl_FragCoord.y) - uY, uZ), 0); }'));
+  gl.linkProgram(p); R.linked = gl.getProgramParameter(p, gl.LINK_STATUS); const fbo = gl.createFramebuffer(), vao = gl.createVertexArray();
+  wait(); await rest(200);
+  /* drawn, as SK.copySheets does it */
+  { const t0 = performance.now(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.viewport(0, Y, NN, MH); gl.bindVertexArray(vao); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_3D, from); gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uFrom'), 15); gl.uniform1i(gl.getUniformLocation(p, 'uY'), Y);
+    for (let z = 0; z < n; z++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, toNew, 0, z); gl.uniform1i(gl.getUniformLocation(p, 'uZ'), z); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0); gl.bindTexture(gl.TEXTURE_3D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); R.drawnCalls = Math.round(performance.now() - t0); wait(); R.drawn = Math.round(performance.now() - t0); R.error1 = gl.getError(); }
+  out.textContent = 'drawn: ' + R.drawn + ' ms; now the old way ...'; await rest(300);
+  /* the old way */
+  if (q.get('old') !== '0') { const t0 = performance.now(), read = gl.createFramebuffer(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_3D, toOld);
+    for (let z = 0; z < n; z++) { gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, from, 0, z); gl.copyTexSubImage3D(gl.TEXTURE_3D, 0, 0, Y, z, 0, 0, NN, MH); }
+    gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_3D, null); R.oldCalls = Math.round(performance.now() - t0); wait(); R.old = Math.round(performance.now() - t0); R.error2 = gl.getError();
+    /* the old way's result is only truly there once it is used: one draw that reads it */
+    const t1 = performance.now(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, toNew, 0, n < N * 3 ? n : 0); gl.viewport(0, 0, 4, 4); gl.bindVertexArray(vao); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_3D, toOld); gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'uY'), 0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_3D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); wait(); R.oldFirstUse = Math.round(performance.now() - t1); }
+  /* are they the same? some sheets of each, read back */
+  const sheet = (tex, z) => { const a = new Float32Array(NN * MH * 4), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, z); gl.readPixels(0, Y, NN, MH, gl.RGBA, gl.FLOAT, a); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); return a; };
+  let worst = 0, worstOld = 0, checked = 0; for (const z of [0, 1, 57, 111, 112, 200, n - 1].filter((z) => z < n)) { const a = sheet(toNew, z), want = src.subarray(z * NN * MH * 4, (z + 1) * NN * MH * 4), b = q.get('old') !== '0' ? sheet(toOld, z) : null; for (let i = 0; i < a.length; i++) { worst = Math.max(worst, Math.abs(a[i] - want[i])); if (b) worstOld = Math.max(worstOld, Math.abs(b[i] - a[i])); } checked++; }
+  R.sheetsChecked = checked; R.drawnDiffersFromSourceBy = worst; R.oldDiffersFromDrawnBy = worstOld; R.done = true; document.title = 'copy test done';
+  out.textContent = JSON.stringify(R, null, 1); fetch('/dump/copytest.json', { method: 'POST', body: JSON.stringify(R) }).catch(() => {});
+})();
+</script>
