@@ -1,4 +1,4 @@
-/* How much is drawn. ?profil=ultra (the default on a computer: everything, at the screen's own size, as long as the card can turn out a picture in a thirtieth of a second), stredny (a laptop), mobil (a phone; the default there).
+/* How much is drawn. ?profil=ultra (the default on a computer: everything, at the screen's own size. It has no steps: drawn with fewer points than the screen has, the temporal pass (09) builds the picture up out of many and no longer treats a moving one as moving, see `build_` there), stredny (a laptop), mobil (a phone; the default there).
    px: at most so many points are drawn a picture, the temporal pass builds the screen out of them; veg: how many blades and tufts; far: how far small things are drawn; map: points a side of a shadow map; fog: steps of the air; tex: size of the painted textures; out: at most so many points of the finished picture (the browser stretches it over the screen); air: cells of the hazy air; near: how many times sooner the ground gives up its finest shape;
    steps: how many points it may go down or up to by itself, as fast as the machine turns out to be (99, suit);
    ray: steps of the eye's ray through a far sward; taps: how often the ground is read along a slanting point;
@@ -7,7 +7,7 @@
   'use strict';
   const SK = window.SK, q = new URLSearchParams(window.location.search), phone = /iPhone|iPod|Android.*Mobile/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820);
   const P = SK.PROFILES = {
-    ultra: { name: 'Ultra', px: Infinity, steps: [0.9e6, 1.3e6, 1.8e6, 2.6e6, 3.7e6, 5.2e6, Infinity], veg: 1, far: 1, map: 4096, fog: 16, tex: 1024, casts: true, every: 1, out: Infinity, air: [208, 117, 64], near: 1, ray: 9, taps: 6 },
+    ultra: { name: 'Ultra', px: Infinity, veg: 1, far: 1, map: 4096, fog: 16, tex: 1024, casts: true, every: 1, out: Infinity, air: [208, 117, 64], near: 1, ray: 9, taps: 6 },
     stredny: { name: 'Medium', px: 1.6e6, steps: [0.9e6, 1.2e6, 1.6e6, 2.0e6, 2.6e6, 3.4e6], veg: 0.42, far: 0.58, map: 2048, fog: 8, tex: 1024, casts: false, every: 2, out: 3.4e6, air: [128, 72, 40], near: 2.2, ray: 6, taps: 4 },
     mobil: { name: 'Mobile', px: 0.8e6, steps: [0.46e6, 0.6e6, 0.8e6, 1.05e6, 1.3e6], veg: 0.15, far: 0.34, map: 1024, fog: 4, tex: 512, casts: false, every: 4, phone: true, out: 1.3e6, air: [80, 45, 32], near: 2.6, ray: 4, taps: 2 },
   };

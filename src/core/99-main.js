@@ -62,7 +62,8 @@
     /* ---------- sizing ---------- */
     /* Every picture is built up at the screen's own full size out of many smaller ones, each drawn a
        part of a pixel aside (a temporal upscaler, as in Unreal and CryEngine). How many points of it
-       are drawn anew each frame: all of them, as long as the card turns out a picture in a thirtieth of a second; where it cannot, fewer (suit, below; the menu can hold it at all of them) */
+       are drawn anew each frame: on Ultra all of them, always. Medium and the phone draw fewer where the machine cannot keep up (suit, below), and pay for it on the move: with fewer points than the screen has, the temporal pass
+       gathers many pictures into one whether the eye moves or not. Ultra was given such steps on 18 December and they were taken away again the same day: walking, the picture smeared */
     const aa = 'temporal'; if (params.has('aa')) SK.AA = params.get('aa');
     let sized = [0, 0], density = 0;
     const resize = () => {
@@ -187,7 +188,7 @@
        means that Ultra is chosen, at the screen's full size, which asks as much of it as it has.
        So (1) a picture is followed by a fence, and the card is asked, without waiting, whether it is through. A picture that took it longer than 28 ms is never followed at once by the next: first the card
        must be through, and then it is left alone for a quarter of the time it was kept. Fast pictures are not touched. (2) When the window is not the one being worked in, eight pictures a second are
-       enough. (3) Ultra, too, now draws fewer points when a picture takes too long (PROFILE.steps, suit above), as Medium always did.   ?rest=0: none of (1) and (2), for measuring */
+       enough.   ?rest=0: neither, for measuring */
     const sharing = params.get('rest') !== '0'; let fence = null, sentAt = 0, cardMs = 0, restUntil = 0;
     /* asked every few milliseconds, between the pictures: asked only when a picture begins, a card that took 25 ms would seem to have taken 40, and quick pictures would be held back as slow ones */
     const watch = () => {
