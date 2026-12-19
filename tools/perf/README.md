@@ -34,3 +34,23 @@ Build the profiling page with `node build.mjs --out dev-perf.html`.
   `node tools/perf/trace.mjs "http://127.0.0.1:5199/dev-perf.html?pause=1&hud=0&rest=0&perf=1" out.json 10 okraj`
   (writes V8 CPU profile, HeapProfiler sampling profile, tracing events, frame count and `land.forest` timing).
 - Quality diff: screenshots from `tools/shot.mjs` `step.shot`; compare in Python (RGB→linear→XYZ→Lab, ΔE76/CIEDE2000, PSNR, Laplacian sharpness).
+
+## Comparing light volume and crown shading
+
+Build one page per revision. Use the same assets and Chrome installation for both. The host below is the screenshot driver's built-in loopback server. Replace `Bacuch-1565` in the URL with the checkout directory name. The driver in this repository assumes the configured macOS Chrome executable.
+
+```sh
+mkdir -p shots-light
+node tools/perf/lighting.mjs > shots-light/lighting.json
+# From the baseline checkout, build dev-before.html. Keep that page through the switch.
+node build.mjs --out dev-before.html
+# On the candidate revision, build dev-after.html.
+node build.mjs --out dev-after.html
+node tools/shot.mjs http://localhost:5188/Bacuch-1565/dev-before.html shots-light/lighting.json shots-light/before
+node tools/shot.mjs http://localhost:5188/Bacuch-1565/dev-after.html shots-light/lighting.json shots-light/after
+node tools/perf/compare-lighting.mjs shots-light/before shots-light/after
+```
+
+The plan uses `okraj`, `dedina` and `moj` from `tools/look/zlate.json` at 3024×1800 and 1920×1080 on Ultra. It checks the internal render size and gives the moving light volume another 60 frames after each camera jump. Captures use `SK.AA='nic'` and `SK.STILL=1`. The timing steps restore ordinary anti-aliasing, call `__sk.bench(4)` three times, then run `__sk.prof(3)`. Alternate before and after launches with separate output directories. Check the log for errors, lost contexts or empty timings before using a sample.
+
+The comparison tool uses FFmpeg to decode each PNG and the project's Lab conversion at native size. It prints mean CIE76 colour difference, the fraction of pixels above 5, and the ratio of mean absolute lightness contrast between neighbouring pixels. It exits with a failure if any mean reaches 2. Inspect fine branches, leaf edges and local shadow changes in the original images too.

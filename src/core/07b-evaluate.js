@@ -29,16 +29,20 @@ float tr_deep(vec3 P, float thick){
   vec2 uv = (q.xy - uShadowAt[c].xy) * over + 0.5;
   float ref = uShadowAt[c].z - q.z - K_leafSkin - 1.5 * texel;
   float off_ = length(P - uCamPos), w = max(max(0.045, texel), K_crownMass * max(off_ - 14.0, 0.0));
-  int looks_ = off_ < 36.0 ? 6 : off_ < 90.0 ? 4 : 3;
+  /* The distant crown already has its own optical depth. Fade out the
+     outer pair of rays while still sampling the same inner two positions. */
+  float pairWeight = thick < 1.0 ? 1.0 - smoothstep(50.0, 90.0, off_) : 1.0;
+  int looks_ = thick < 1.0 ? (off_ < 90.0 ? 4 : 2) : off_ < 36.0 ? 6 : off_ < 90.0 ? 4 : 3;
+  float rays = thick < 1.0 ? 2.0 + 2.0 * pairWeight : float(looks_);
   float sum = 0.0;
   vec2 ray_ = vec2(1.0, 0.0);
   const mat2 gold_ = mat2(-0.7373688, 0.6754903, -0.6754903, -0.7373688);
   for (int i = 0; i < looks_; i++, ray_ = gold_ * ray_) {
-    float l = w * sqrt((float(i) + 0.5) / float(looks_));
+    float l = w * sqrt((float(i) + 0.5) / rays);
     float depth = textureLod(uShadowZ, vec3(uv + ray_ * l * over, uShadowLayer[c]), 0.0).r * uShadowSpan[c];
-    sum += exp(-max(ref - depth, 0.0) * thick);
+    sum += exp(-max(ref - depth, 0.0) * thick) * (i < 2 ? 1.0 : pairWeight);
   }
-  float light = sum / float(looks_);
+  float light = sum / rays;
   if (K_crownLeaf > 0.0 && thick > 2.0) {
     float depth = textureLod(uShadowZ, vec3(uv, uShadowLayer[c]), 0.0).r * uShadowSpan[c];
     float centre = exp(-max(ref - depth, 0.0) * thick);
@@ -182,7 +186,7 @@ vec3 tr_crownFar(vec3 P, vec3 N, vec3 V, vec3 albedo, float open, float sun, flo
   float other = tr_deep(P, 0.55), cloud = sk_cloud(P), NoL = dot(N, uSunDir);
   float t1 = min(sun, other), t2 = pow(sun, 0.35) * other;
   /* the sun comes to a crown among others through holes in the roof: here a bough stands in it whole, the next not at all. The soft look above gives both the mean, and the rows behind one another were one dark felt */
-  { float k = K_crownFleck * sk_trueWood(P.xz) * sk_inWood(uCamPos.xz) * smoothstep(0.35, 0.8, among) * (1.0 - smoothstep(120.0, 260.0, d)) * (1.0 - K_poolTear * smoothstep(0.40, 0.85, tall)); float f = sk_poolBough(P, uSunDir); t1 *= mix(1.0, mix(mix(K_poolShade * 1.4, 1.0, f), 0.45 + 1.9 * f, K_poolTwice), k); t1 += K_poolTwice * k * f * 0.30 * K_poolCrown * sun * smoothstep(0.01, 0.20, other + 0.06 * high0_); }
+  { float k = K_crownFleck * sk_trueWood(P.xz) * sk_inWood(uCamPos.xz) * smoothstep(0.35, 0.8, among) * (1.0 - smoothstep(120.0, 260.0, d)) * (1.0 - K_poolTear * smoothstep(0.40, 0.85, tall)); if (k > 0.0) { float f = sk_poolBough(P, uSunDir); t1 *= mix(1.0, mix(mix(K_poolShade * 1.4, 1.0, f), 0.45 + 1.9 * f, K_poolTwice), k); t1 += K_poolTwice * k * f * 0.30 * K_poolCrown * sun * smoothstep(0.01, 0.20, other + 0.06 * high0_); } }
   /* the same as under THE DEPTH OF A CROWN near by: outer leaves of a bough take the sun, the gaps between boughs do not (K_crownCarve), and the whole is held under what burns pale (K_crownMid) */
   { float c_ = K_crownMid * mix(1.0, clamp(pow(clamp(open / 0.52, 0.0, 1.6), 2.2), 0.06, 1.5), K_crownCarve), w_ = (1.0 - 0.55 * needle) * (1.0 - smoothstep(170.0, 320.0, d));
     /* Seen from open land this went out at three hundred metres: near trees had light boughs and dark gaps, the wood behind them was one even felt (owner, 17 December). It goes on now, told by how open the spot is and by how much sun gets there through its own crown */
@@ -193,11 +197,26 @@ vec3 tr_crownFar(vec3 P, vec3 N, vec3 V, vec3 albedo, float open, float sun, flo
   float into = pow(clamp(dot(-V, uSunDir), 0.0, 1.0), 4.0); lit += S * vec3(0.90, 0.96, 0.50) * into * t1 * smoothstep(0.25, 0.85, open) * (1.0 - 0.6 * needle) * K_crownBack * mix(0.55, 1.0, max(sk_inWood(uCamPos.xz), K_openLeaf));      /* only through the outer leaves: what is left of the sun there (t1) times how far out the spot lies (open). No crown ever glows whole */
   /* a wood is open to the sky at its roof only: the farther down among the neighbours, the less of it */
   float high = mix(1.0, smoothstep(-0.15, 0.95, tall), 0.75 * smoothstep(0.25, 0.8, among)), see = mix(K_crownDeep, 1.0, open) * mix(0.45, 1.0, high);
-  vec3 sky = sk_ambient(sk_world(P), P, normalize(N + vec3(0.0, 0.7, 0.0))), least = dot(sk_upSky(), w_) * uSkyK * vec3(0.90, 1.0, 0.98) * 0.30; sky = max(sky, least);
-  lit += mix(vec3(dot(sky, w_)) * vec3(0.90, 1.0, 1.10), sky, 0.35) * see * K_crownDay * sk_valley(P);
-  if (outer > 0.0) { vec3 up_ = sk_upSky() * uSkyK; lit += outer * K_outSky * mix(vec3(dot(up_, w_)), up_, 0.55) * (0.34 + 0.66 * smoothstep(-0.7, 0.9, N.y)) * mix(K_outHeart, 1.0, open) * mix(0.5, 1.0, high) * sk_valley(P); }
-  if (K_crownInner > 0.0) { SKWorld c_ = sk_world(P); lit += vec3(0.80, 1.0, 0.66) * dot(vec3(c_.r.x, c_.g.x, c_.b.x), w_) * K_crownInner * mix(0.4, 1.0, among) * c_.k * (0.22 + 0.78 * open) * (0.75 + 0.25 * N.y) * max(among * sk_trueWood(uCamPos.xz), 0.6 * K_openLeaf) * (1.0 - smoothstep(60.0, 160.0, d)); }
-  { float back = smoothstep(0.10, 0.90, N.y); lit += dot(sk_upSky(), w_) * uSkyK * vec3(0.96, 1.0, 0.98) * back * back * open * open * high * K_crownTop; }
+  /* One directional response from the valley's radiance cache per crown pixel.
+     Keep the cached colour and reuse its mean for light inside the crown.
+     The leaf-to-crown blend below also fades in this approximation. */
+  SKWorld cell = sk_world(P);
+  vec3 mean = vec3(cell.r.x, cell.g.x, cell.b.x);
+  vec3 face = normalize(N + vec3(0.0, 0.7, 0.0)), upSky = sk_upSky() * uSkyK;
+  vec3 sky = vec3(0.0);
+  if (cell.k < 1.0) sky = sk_openLight(P, face) * sk_dark(cell.wood);
+  if (cell.k > 0.0) {
+    float response = sk_side(cell.g, face) / max(cell.g.x, 1e-5);
+    vec3 bounced = sk_sober(mean * response, cell.wood, 0.0) * mix(1.0, K_cellGain, cell.wood);
+    sky = mix(sky, bounced, cell.k);
+  }
+  sky *= sk_underRoof(P);
+  float valley = sk_valley(P);
+  vec3 least = dot(upSky, w_) * vec3(0.90, 1.0, 0.98) * 0.30; sky = max(sky, least);
+  lit += mix(vec3(dot(sky, w_)) * vec3(0.90, 1.0, 1.10), sky, 0.35) * see * K_crownDay * valley;
+  if (outer > 0.0) { vec3 up_ = upSky; lit += outer * K_outSky * mix(vec3(dot(up_, w_)), up_, 0.55) * (0.34 + 0.66 * smoothstep(-0.7, 0.9, N.y)) * mix(K_outHeart, 1.0, open) * mix(0.5, 1.0, high) * valley; }
+  if (K_crownInner > 0.0 && d < 160.0) { lit += vec3(0.80, 1.0, 0.66) * dot(mean, w_) * K_crownInner * mix(0.4, 1.0, among) * cell.k * (0.22 + 0.78 * open) * (0.75 + 0.25 * N.y) * max(among * sk_trueWood(uCamPos.xz), 0.6 * K_openLeaf) * (1.0 - smoothstep(60.0, 160.0, d)); }
+  { float back = smoothstep(0.10, 0.90, N.y); lit += dot(upSky, w_) * vec3(0.96, 1.0, 0.98) * back * back * open * open * high * K_crownTop; }
   lit *= mix(1.0, mix(1.0 - K_cloudHill, 1.0, cloud), smoothstep(250.0, 700.0, d));      /* the shadow of a cloud on a far slope takes the bright part of its sky as well: told by the sun alone it was not seen at all */
   vec3 c = a * lit * mix(1.0, mix(1.0, mix(K_farWood, K_outWood, outer), 0.35), smoothstep(160.0, 700.0, d)); c.r = min(c.r, c.g * 0.98);      /* in the last sun a leaf turns golden, never brown */
   if (K_crownMint < 1.1) { float s_ = clamp(1.6 * t1, 0.0, 1.0); c.b = min(c.b, c.g * mix(K_crownMint, K_crownMint * 0.74, s_)); c.r = max(c.r, c.g * mix(0.0, K_leafSunR - 0.02, s_)); }      /* and no crown is mint: the sky that lies on it is blue, what comes back off leaves is not */
