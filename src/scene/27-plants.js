@@ -1343,8 +1343,10 @@ void main(){
           });
           const batch = { name, kind: k, levels };
           /* the shadow of a near plant is thrown by its pictures: eight triangles for five thousand */
-          batch.small = !(k.grown || k.cast);      /* the low ones throw theirs into the finest map only */
+          batch.small = !(k.grown || k.cast);      /* the low ones throw theirs into the two finest maps only (the second as well: where the maps meet, a sward of herbs lost its shade) */
           if (levels[1]) { const [near, far] = levels, vao = (batch.cast = gl.createVertexArray()); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, far.vbo); const at = (loc, size, type, norm, off) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, type, norm, 32, off); }; at(0, 3, gl.FLOAT, false, 0); at(1, 4, gl.BYTE, true, 12); at(2, 2, gl.FLOAT, false, 16); at(3, 4, gl.UNSIGNED_BYTE, true, 24); at(4, 4, gl.UNSIGNED_BYTE, true, 28); gl.bindBuffer(gl.ARRAY_BUFFER, near.inst); for (let c = 0; c < 2; c++) { gl.enableVertexAttribArray(5 + c); gl.vertexAttribPointer(5 + c, 4, gl.FLOAT, false, STRIDE * 4, c * 16); gl.vertexAttribDivisor(5 + c, 1); } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, far.ibo); gl.bindVertexArray(null); }
+          /* the same cast shape again, once for each map, over its own list of plants: the ones the sun sees, not the ones the eye sees */
+          if (levels[1]) { const far = levels[1]; batch.sun = [0, 1, 2, 3].map(() => { const vao = gl.createVertexArray(), inst = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, far.vbo); const at = (loc, size, type, norm, off) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, type, norm, 32, off); }; at(0, 3, gl.FLOAT, false, 0); at(1, 4, gl.BYTE, true, 12); at(2, 2, gl.FLOAT, false, 16); at(3, 4, gl.UNSIGNED_BYTE, true, 24); at(4, 4, gl.UNSIGNED_BYTE, true, 28); gl.bindBuffer(gl.ARRAY_BUFFER, inst); for (let c = 0; c < 2; c++) { gl.enableVertexAttribArray(5 + c); gl.vertexAttribPointer(5 + c, 4, gl.FLOAT, false, STRIDE * 4, c * 16); gl.vertexAttribDivisor(5 + c, 1); } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, far.ibo); gl.bindVertexArray(null); return { vao, inst, n: 0, data: new Float32Array(STRIDE * 64) }; }); }
           batch.name = name; batches.set(name + ':' + v, batch);
         }
       }
@@ -1361,7 +1363,7 @@ void main(){
         return c;
       };
       if (SK.PROFILE.far < 1) for (const n of NAMES) { KINDS[n].reach *= SK.PROFILE.far; KINDS[n].lod *= SK.PROFILE.far; }
-      const FAR = Math.max(...NAMES.map((n) => KINDS[n].reach));
+      const FAR = Math.max(...NAMES.map((n) => KINDS[n].reach)), CASTS = Math.max(...NAMES.map((n) => KINDS[n].lod)) * 0.72 * 1.25 * 1.06 + 0.9 + 0.1;      /* CASTS: the farthest a plant can stand and still be in its near shape (gather, sunGather) */
       const last = { pos: [1e9, 0, 0], dir: [0, 0, 0] };
       const tally = (SK.FLORA = { tally: { draws: 0, tris: 0, instances: 0 }, built: () => cells.size,
         /* where a kind stands round a spot, nearest first (for looking at it) */
@@ -1427,6 +1429,37 @@ void main(){
         }
       };
 
+      /* SHADOW CASTERS BY THE SUN'S OWN VIEW. The shadow was thrown by the list made for the eye, so a plant just out of the picture threw none into it.
+         Here each map (and the sky's eye, slot 3) has its own list, made against that map's box, of every near plant whose shadow can fall in it.
+         Which shape counts as near is decided by the very test the eye's list uses. Made anew only when the map has moved or the walker has gone 0.7 m */
+      const sunSix = SK.m4.sixPlanes(), sunSide = new Float32Array(24), sunKept = [0, 1, 2, 3].map(() => ({ sun: [0, 0, 0], cam: [1e9, 0, 0] }));
+      const sunGather = (frameNow, vp, index, slot) => {
+        /* the maps follow the walker a texel at a time (the sky's eye nearly every picture): what counts is how far the walker went and whether the sun turned, never the exact box */
+        const k = sunKept[slot], cam = frameNow.camPos, sd = frameNow.sky.sunDir; if (!frameNow.cut && !frameNow.forceShadows && !missing && Math.hypot(cam[0] - k.cam[0], cam[1] - k.cam[1], cam[2] - k.cam[2]) < 0.7 && Math.hypot(sd[0] - k.sun[0], sd[1] - k.sun[1], sd[2] - k.sun[2]) < 0.004) return;
+        k.cam[0] = cam[0]; k.cam[1] = cam[1]; k.cam[2] = cam[2]; k.sun[0] = sd[0]; k.sun[1] = sd[1]; k.sun[2] = sd[2];
+        const planes = SK.m4.frustum(vp, sunSix); for (let i = 0; i < 6; i++) { const p = planes[i], w = Math.hypot(p[0], p[1], p[2]) || 1; for (let q = 0; q < 4; q++) sunSide[i * 4 + q] = p[q] / w; }
+        for (const b of batches.values()) if (b.sun) b.sun[slot].n = 0;
+        /* only plants in their near shape cast (the test below), and none of those stands farther than CASTS: no need to look at the cells out to 73 m */
+        const R = Math.ceil(CASTS / CELL), ci = Math.floor(cam[0] / CELL), cj = Math.floor(cam[2] / CELL);
+        for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
+          const c = cells.get((i + 512) * 1024 + (j + 512)); if (!c || !c.lists.length) continue;
+          const d = Math.hypot(Math.max(c.min[0] - cam[0], 0, cam[0] - c.max[0]), Math.max(c.min[2] - cam[2], 0, cam[2] - c.max[2])); if (d > CASTS) continue;
+          if (!SK.m4.visibleBox(planes, c.min[0], c.min[1], c.min[2], c.max[0], c.max[1], c.max[2])) continue;
+          for (const l of c.lists) {
+            const b = l.batch; if (!b || !b.sun || (b.small && index > 1)) continue; const K = b.kind, D = l.data, all = D.length, S = b.sun[slot];
+            if (S.n * STRIDE + all > S.data.length) { const bigger = new Float32Array(Math.max(S.n * STRIDE + all, S.data.length * 2)); bigger.set(S.data.subarray(0, S.n * STRIDE)); S.data = bigger; }
+            for (let o = 0; o < all; o += STRIDE) {
+              const dx = D[o] - cam[0], dy = D[o + 1] - cam[1], dz = D[o + 2] - cam[2], far = Math.sqrt(dx * dx + dy * dy + dz * dz), roll = D[o + 5], turn = roll * 7.13, fine = K.lod * 0.72 * (0.9 + 0.35 * (turn - Math.floor(turn)));
+              if (far > K.reach * (0.66 + 0.34 * roll) + 1.5 || far >= fine * 1.06 + 0.9) continue;
+              let out = false; for (let q = 0; q < 24; q += 4) if (sunSide[q] * D[o] + sunSide[q + 1] * D[o + 1] + sunSide[q + 2] * D[o + 2] + sunSide[q + 3] < -1.6) { out = true; break; } if (out) continue;      /* 1.6 m to spare: a plant's own size and the 0.7 m the walker may go before the list is made anew */
+              for (let q = 0; q < STRIDE; q++) S.data[S.n * STRIDE + q] = D[o + q]; S.n++;
+            }
+          }
+        }
+        for (const b of batches.values()) if (b.sun && b.sun[slot].n) { const S = b.sun[slot]; gl.bindBuffer(gl.ARRAY_BUFFER, S.inst); gl.bufferData(gl.ARRAY_BUFFER, S.data.subarray(0, S.n * STRIDE), gl.DYNAMIC_DRAW); }
+        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      };
+
       engine.addCustom({
         name: 'plants', plates: true,
         draw(frameNow) {
@@ -1460,10 +1493,11 @@ void main(){
         },
         castShadow: true,
         sways: true,
-        drawShadow(frameNow, vp, index) {
+        drawShadow(frameNow, vp, index, slice) {
           if (index > 2) return;
+          const slot = slice === -2 ? 3 : index; sunGather(frameNow, vp, index, slot);
           casting.use(); engine.bindFrame(casting); G.bind(gl, casting, true); casting.set('uViewProj', vp).set('uLeafLayers', lib.layers.length); unit(15, floraC); casting.set('uFloraC', 15); gl.disable(gl.CULL_FACE);
-          for (const b of batches.values()) { if (!b.cast || (b.small && index > 0) || !b.levels[0].n) continue; casting.set('uTall', 0.34).set('uLie', b.kind.lie ? 1 : 0).set('uReach', b.kind.reach).set('uSway', b.kind.sway).set('uLod', b.kind.lod * 0.72).set('uLevel', 2); gl.bindVertexArray(b.cast); gl.drawElementsInstanced(gl.TRIANGLES, b.levels[1].count, gl.UNSIGNED_INT, 0, b.levels[0].n); }
+          for (const b of batches.values()) { if (!b.sun || (b.small && index > 1) || !b.sun[slot].n) continue; casting.set('uTall', 0.34).set('uLie', b.kind.lie ? 1 : 0).set('uReach', b.kind.reach).set('uSway', b.kind.sway).set('uLod', b.kind.lod * 0.72).set('uLevel', 2); gl.bindVertexArray(b.sun[slot].vao); gl.drawElementsInstanced(gl.TRIANGLES, b.levels[1].count, gl.UNSIGNED_INT, 0, b.sun[slot].n); }
           gl.bindVertexArray(null); unit(15, null);
         },
       });

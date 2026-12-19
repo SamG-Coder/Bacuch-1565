@@ -618,14 +618,16 @@ void main(){
   s.rough = clamp(rough, 0.07, 1.0); s.metal = 0.0; s.thin = thin;
   float shadow = 1.0;
   /* the soil takes each tuft's shadow (fading once a tuft is smaller than a pixel) */
-  float swardShade = (1.0 - onPath) * (1.0 - wet) * smoothstep(0.12, 0.6, thick) * (1.0 - smoothstep(0.02, 0.07, gPx)) * (1.0 - smoothstep(16.0, 34.0, dist));
+  float swardShade = (1.0 - onPath) * (1.0 - wet) * smoothstep(0.12, 0.6, thick) * (1.0 - smoothstep(0.02, 0.07, gPx)) * (1.0 - smoothstep(60.0, 80.0, dist)),
+    /* the sun's part of it: where blades are drawn into the shadow map, the map alone says what is in their shade, or the ground near by is shaded twice. Beyond, this takes over */
+    swardSun = swardShade * (1.0 - sk_grassCast(dist)), swardNear = swardShade * sk_grassNear(dist);
   if (swardShade > 0.02) {
-    float cast_t = g_tuftShade(xz, uSunDir, mix(0.1, 0.34, smoothstep(0.1, 0.8, tall))) * swardShade;
+    float tuft_t = g_tuftShade(xz, uSunDir, mix(0.1, 0.34, smoothstep(0.1, 0.8, tall))), cast_t = tuft_t * swardSun;
     float far_ = smoothstep(3.5, 9.0, dist);
-    shadow *= 1.0 - 0.78 * cast_t; shadow *= 1.0 - 0.5 * swardShade * g_tuftShade(xz / 2.7 + 37.0, uSunDir, 0.30);
-    s.ao *= 1.0 - 0.3 * cast_t;
+    shadow *= 1.0 - 0.78 * cast_t; shadow *= 1.0 - 0.5 * swardSun * g_tuftShade(xz / 2.7 + 37.0, uSunDir, 0.30);
+    s.ao *= 1.0 - 0.3 * tuft_t * swardNear;
     /* and little daylight of any kind gets down between the stems: the foot of a sward is dark */
-    float foot_ = swardShade * (1.0 - far_ * 0.7) * (0.45 + 0.55 * smoothstep(0.15, 0.7, tall));
+    float foot_ = swardNear * (1.0 - far_ * 0.7) * (0.45 + 0.55 * smoothstep(0.15, 0.7, tall));
     shadow *= 1.0 - 0.4 * foot_; s.ao *= 1.0 - 0.58 * foot_; s.albedo *= mix(vec3(1.0), vec3(0.86, 0.9, 0.78), foot_);
   }
   /* seen from further off, what meets the eye is grass, not the soil between: the ground
@@ -797,12 +799,12 @@ void main(){
      across from one lay there like a billiard cloth. Grass stands. So the eye's ray is walked down into a stand as high as the one that grows here,
      and stops at the first blade it meets: light tips, dark gaps, one tuft before the next, knots and hollows, as far as it can be seen at all.
      It answers the light as the blades do, and costs less than the ground it hides */
-  if (dist > 15.0 && dist < 520.0) {
+  if (dist > 12.0 && dist < 520.0) {
     vec2 S_ = g_stand(xz).xy; bool crop_ = S_.y > 6.5; float e_, w_, pg_ = g_pathGrass(xz, gA_, e_, w_);
     float cover_ = (crop_ ? smoothstep(0.25, 0.6, S_.x) : smoothstep(0.08, 0.40, gC_.r) * pg_ * smoothstep(-0.16, 0.50, e_) * (1.0 - smoothstep(0.10, 0.46, gA_.b))) * (1.0 - smoothstep(0.2, 0.5, gB_.r)) * (1.0 - smoothstep(0.25, 0.6, gB_.a)) * (1.0 - smoothstep(0.22, 0.55, gB_.g)) * (1.0 - till_) * smoothstep(0.50, 0.66, Ng.y) * smoothstep(0.0, 0.3, wet_);
     /* where it ends it ends tuft by tuft, the tall ones standing farthest out, never in a smear */
     if (cover_ > 0.02 && cover_ < 0.98) cover_ = smoothstep(0.42, 0.58, cover_ + (textureLod(uFloorA, vec3(xz / 6.0, uSward), max(log2(least * 341.0) - 0.5, 0.0)).a * 1.5 + g_noise(xz * 1.9 + 7.0) * 0.5 - 0.58) * 0.9 * (1.0 - abs(cover_ * 2.0 - 1.0)));
-    if (cover_ * smoothstep(15.0, 36.0, dist) * (1.0 - smoothstep(380.0, 520.0, dist)) > dither) {
+    if (cover_ * (1.0 - sk_grassNear(dist)) * (1.0 - smoothstep(380.0, 520.0, dist)) > dither) {      /* the shared band (01-gl): it comes in as the blades go */
       float dice_ = fract(dither * 7.13 + fract(52.9829189 * fract(dot(gl_FragCoord.yx + uGrain, vec2(0.06711056, 0.00583715))))), near_ = 1.0 - smoothstep(48.0, 95.0, dist), lod_ = max(log2(least * 341.0) - 1.0, 0.0), turn_ = floor(g_noise(xz / 9.0 + 67.0) * 9.0); vec2 off_ = fract(vec2(0.37, 0.71) * turn_);
       GMeadow m_ = g_meadow(xz); float H_ = max(g_standHeight(gC_.g, S_) * mix(0.40, 1.0, crop_ ? 1.0 : smoothstep(0.0, 1.1, e_)), 0.10), c_ = max(dot(V, Ng), H_ / 4.5), at_ = 0.0, top_ = 0.0, was_ = 1.0, over_ = 1.0; vec2 go_ = V.xz * H_ / c_, p_ = xz;
       for (int i = 0; i < ${SK.PROFILE.ray}; i++) { float t_ = 1.0 - (float(i) + dice_) / ${SK.PROFILE.ray}.0; p_ = xz + go_ * t_; top_ = swardTop(p_, off_, lod_); if (top_ > t_) { float k_ = over_ / max(over_ + top_ - t_, 1e-3); at_ = mix(was_, t_, k_); p_ = xz + go_ * at_; break; } was_ = t_; over_ = t_ - top_; }

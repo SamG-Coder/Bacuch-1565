@@ -336,14 +336,20 @@ float sk_lampSeen(vec3 P, vec3 Ng, int slot, vec3 at, float near_, float far_){
 /* for the check of every point (07b): which parts of the light were worked out here, and which map answered for the sun */
 int sk_terms = 0, sk_layer = -1; float sk_sunSeen = 1.0; uniform int uCheck; uniform float uWho;
 uniform int uMapFrom;      /* for comparing the maps: the finest that may answer */
-int sk_sheet(vec3 P, float dice, out vec3 q){      /* the sun goes on while the maps are painted one after the other: each is asked from where the sun stood for it */
-  sk_terms |= 1; sk_layer = 4;
+/* sk_band: how far into the band along a map's border the point lies, 0 inside to 1 at the border. Within it the next map is asked too and the two
+   answers are mixed (sk_shadowLooks, sk_shadowFast): one smooth change over a strip of ground, the same in every picture. It used to be a dice thrown per pixel,
+   which only the temporal pass could smooth */
+float sk_band = 0.0;
+int sk_sheet(vec3 P, float dice, out vec3 q){      /* the sun goes on while the maps are painted one after the other: each is asked from where the sun stood for it. dice: no longer used */
+  sk_terms |= 1; sk_layer = 4; sk_band = 0.0;
   for (int i = uMapFrom; i < 4; i++) {
-    q = (uShadowView[i] * vec4(P, 1.0)).xyz; vec2 e = abs(q.xy - uShadowAt[i].xy); float d = uShadowAt[i].z - q.z;
-    if (max(e.x, e.y) < uShadowSize[i] * (0.99 - (i == 0 ? 0.22 : 0.1) * dice) && d > 0.0 && d < uShadowSpan[i]) { sk_layer = i; return i; }
+    q = (uShadowView[i] * vec4(P, 1.0)).xyz; vec2 e = abs(q.xy - uShadowAt[i].xy); float d = uShadowAt[i].z - q.z, m = max(e.x, e.y), edge = uShadowSize[i] * 0.99;
+    if (m < edge && d > 0.0 && d < uShadowSpan[i]) { sk_layer = i; sk_band = smoothstep(uShadowSize[i] * (0.99 - (i == 0 ? 0.22 : 0.1)), edge, m); return i; }
   }
   return 4;
 }
+/* where P lies in map c: false if outside its depth */
+bool sk_inSheet(vec3 P, int c, out vec3 q){ q = (uShadowView[c] * vec4(P, 1.0)).xyz; float d = uShadowAt[c].z - q.z; return d > 0.0 && d < uShadowSpan[c]; }
 /* P on a surface that faces Ng. taps: 8 and more = ground, walls and stones; 4 = leaves and grass; 2 = one look.
    The sun is a disc half a degree across and summer haze widens it by half as much again: an edge blurs by a seventieth of the way from what casts it. First a few
    looks round about find what stands in the way; one counts only if the sun's disc, seen from here,
@@ -351,11 +357,19 @@ int sk_sheet(vec3 P, float dice, out vec3 q){      /* the sun goes on while the 
    from frame to frame, and the pass that gathers frames makes one smooth edge of it */
 float sk_rowSun = 1.0;      /* how much sun is left for a stem so deep in the wood, spots between the leaves included (07b) */
 float sk_blur = 0.0, sk_gap = 30.0;      /* how soft the last shadow asked for was, and how far off stands what threw it */
+float sk_lookIn(vec3 P, vec3 Ng, float taps, float dice, int c, vec3 q);
 float sk_shadowLooks(vec3 P, vec3 Ng, float taps){
+  ${SK.PERF && SK.PERF.flatShadow ? 'return 1.0;' : ''}
   taps = min(taps, 2.0 + 2.0 * uSunQ);
   float dice = sk_ign(gl_FragCoord.xy + uShadowTurn);
   vec3 q; int c = sk_sheet(P, dice, q);
   if (c > 3) return sk_farSun(P);
+  float w = sk_band, lit = sk_lookIn(P, Ng, taps, dice, c, q);
+  /* in the band along the border both maps answer and the two are mixed (beyond the widest, the land's own shade) */
+  if (w > 0.001) { vec3 q2; float next = c < 3 ? (sk_inSheet(P, c + 1, q2) ? sk_lookIn(P, Ng, taps, dice, c + 1, q2) : lit) : sk_farSun(P); lit = mix(lit, next, w); }
+  return lit;
+}
+float sk_lookIn(vec3 P, vec3 Ng, float taps, float dice, int c, vec3 q){
   float size = uShadowSize[c], span = uShadowSpan[c], layer = uShadowLayer[c], texel = size / ${MAP / 2}.0, over = 0.5 / size;
   vec3 n = mat3(uShadowView[c]) * Ng;
   float facing = clamp(n.z, 0.0, 1.0), steep = min(sqrt(1.0 - facing * facing) / max(facing, 0.2), 3.0);
@@ -413,7 +427,7 @@ float sk_house = 0.0; vec4 sk_yard = vec4(0.0);      /* the light of the yard on
 float sk_skyShade = 1.0, sk_solid = 1.0;      /* sk_solid: how much of the light from all round a solid, built thing keeps; nothing shines through it, and its corners hold the dark */
 vec2 sk_skyLook(vec3 P){
   if (uSkyEyeOn < 0.5) return vec2(1.0, 0.0);
-  vec3 q = (uSkyEye * vec4(P, 1.0)).xyz * 0.5 + 0.5; vec2 m = abs(q.xy - 0.5); float good = smoothstep(0.5, 0.40, max(m.x, m.y)) * step(q.z, 1.0); if (good <= 0.0) return vec2(1.0, 0.0);
+  vec3 q = (uSkyEye * vec4(P, 1.0)).xyz * 0.5 + 0.5; vec2 m = abs(q.xy - 0.5); float good = smoothstep(0.5, 0.465, max(m.x, m.y)) * step(q.z, 1.0);      /* the whole box, faded only over its last 40 cm: it used to give up at 9.6 m */ if (good <= 0.0) return vec2(1.0, 0.0);
   float a = sk_ign(gl_FragCoord.xy + uShadowTurn) * 6.2831853, ref = q.z - 0.0011, tight = 0.0, wide = 0.0;
   for (int i = 0; i < 4; i++) { float b = a + float(i) * 1.5707963; vec2 o = vec2(cos(b), sin(b)); float g1 = (ref - textureLod(uShadowZ, vec3(q.xy + o * 0.00022, 6.0), 0.0).r) * 24.0, g2 = (ref - 0.0004 - textureLod(uShadowZ, vec3(q.xy + o.yx * (0.0009 + 0.0007 * float(i)), 6.0), 0.0).r) * 24.0; tight += max(texture(uShadowMap, vec4(q.xy + o * 0.00042, 6.0, ref)), g1 <= 0.0 ? 0.0 : 0.85 * smoothstep(0.35, 1.2, g1)); wide += g2 <= 0.0 ? 1.0 : 0.85 * smoothstep(0.35, 1.2, g2); }
   return vec2(tight * 0.15 + wide * 0.10, good);
@@ -426,11 +440,14 @@ float sk_shadowTaps(vec3 P, vec3 Ng, float taps){
 }
 float sk_shadow(vec3 P, vec3 Ng){ return sk_shadowTaps(P, Ng, 9.0); }
 /* one look, for fog, water, and whatever is too small to have an edge */
+float sk_fastIn(int c, vec3 q){ float size = uShadowSize[c]; return texture(uShadowMap, vec4((q.xy - uShadowAt[c].xy) * 0.5 / size + 0.5, uShadowLayer[c], (uShadowAt[c].z - q.z - 0.035 - size * 0.0012) / uShadowSpan[c])); }
 float sk_shadowFast(vec3 P){
+  ${SK.PERF && SK.PERF.flatShadow ? 'return 1.0;' : ''}
   vec3 q; int c = sk_sheet(P, 0.3, q);
   if (c > 3) return sk_farSun(P + uSunDir * 2.4);
-  float size = uShadowSize[c];
-  return texture(uShadowMap, vec4((q.xy - uShadowAt[c].xy) * 0.5 / size + 0.5, uShadowLayer[c], (uShadowAt[c].z - q.z - 0.035 - size * 0.0012) / uShadowSpan[c]));
+  float w = sk_band, lit = sk_fastIn(c, q);
+  if (w > 0.001) { vec3 q2; lit = mix(lit, c < 3 ? (sk_inSheet(P, c + 1, q2) ? sk_fastIn(c + 1, q2) : lit) : sk_farSun(P + uSunDir * 2.4), w); }      /* the same band as sk_shadowLooks */
+  return lit;
 }
 
 /* creases and contacts, measured on screen a frame ago and found again where this point
@@ -798,11 +815,13 @@ vec3 evaluateLighting(SKSurface s){ return evaluateLighting(s, sk_shadowTaps(s.P
       const o = SK.m4.transformPoint(SK.m4.multiply(SK.m4.create(), vp, SK.m4.invert(SK.m4.create(), lightView)), [0, 0, 0]);
       gl.bindVertexArray(wallV); gl.disable(gl.CULL_FACE); wallP.use().set('uAt', [-o[0] * RADII[index], RADII[index], 0, 0]).set('uWide', SK.WALL); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
     };
-    const into = (n, vp, draw, index, slice = 0, of = 1) => {
+    /* clear: whether the sheet is emptied first. By default only the first slice of a map is; slice -1 (what sways) is drawn over a copy, and
+       slice -2 (the sky's eye, sheet 6) is a map of its own that must start empty every time, or old blades stay in it as the eye walks on */
+    const into = (n, vp, draw, index, slice = 0, of = 1, clear = slice === 0) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, sheets[n]);
       gl.viewport(0, 0, MAP, MAP);
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.BLEND);
-      if (!slice) gl.clear(gl.DEPTH_BUFFER_BIT);
+      if (clear) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.1, 1.0);
       draw(vp, index, slice, of);
       if (SK.WALL && slice === of - 1) wall(vp, index);
@@ -865,7 +884,6 @@ vec3 evaluateLighting(SKSurface s){ return evaluateLighting(s, sk_shadowTaps(s.P
          painted anew, the finest that has fallen behind first. force: all of them, now.
          draw(lightViewProj, which map, slice, of how many); slice -1: only what sways, over the rest */
       renderShadows(sunDir, spots, draw, force, tick) {
-        const pixel_ = new Uint8Array(4);
         const M = SK.m4, key = sunDir.map((v) => v.toFixed(5)).join(), turned = (d) => Math.hypot(sunDir[0] - d[0], sunDir[1] - d[1], sunDir[2] - d[2]);
         if (key !== sunKey) { if (turned(lightDir) > 0.06) { force = true; crestDirty = true; } sunKey = key; lightDir = sunDir.slice(); lightView.set(M.lookAt(M.create(), sunDir, [0, 0, 0], Math.abs(sunDir[1]) > 0.97 ? [0, 0, -1] : [0, 1, 0])); const l = Math.hypot(sunDir[0], sunDir[2]) || 1, a = sunDir[0] / l, b = sunDir[2] / l, w = [(-a * 0.64 - b * 0.77) * 0.62, 0.785, (-b * 0.64 + a * 0.77) * 0.62]; lightView.sky = w; if (force || skyTurned > 0.03) { skyTurned = 0; skyView.set(M.lookAt(M.create(), w, [0, 0, 0], [0, 1, 0])); } else skyTurned += 0.0005; }
         if (crestDirty && occ) { crestDirty = false; (crest = crest || SK.createCrest(gl)).cast(sunDir, occ); crestDir = sunDir.slice(); }
@@ -878,19 +896,21 @@ vec3 evaluateLighting(SKSurface s){ return evaluateLighting(s, sk_shadowTaps(s.P
         const finish = (j) => { viewDir[j.i] = j.dir; if (j.i) views.set(j.view, j.i * 16); else stillView.set(j.view); if (j.i) { const was = layer[j.i]; layer[j.i] = spare; spare = was; at.set(j.at, j.i * 4); } else { const was = still; still = spare; spare = was; stillVp = j.vp; stillAt = j.at; } };
         const now = (i) => { if (job && job.i === i) job = null; const keep = job; const j = begin(i);
           /* a whole map in one go is so many triangles that the card puts its other things away to make room, and stays five times slower ever after: so a map at once is painted in slices too, each let finish */
-          for (let n = 0; n < SLICES[i]; n++) { into(spare, j.vp, draw, i, n, SLICES[i]); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel_); }
+          for (let n = 0; n < SLICES[i]; n++) { into(spare, j.vp, draw, i, n, SLICES[i]); gl.flush(); }      /* each slice handed to the card at once. It used to be followed by readPixels, which held the page until the card was through: a stall at every fresh map */
           finish(j); if (keep) { job = null; spotAt[keep.i] = [1e9, 0, 1e9]; } };
         const gone = (i) => (spots[i] ? Math.hypot(spots[i][0] - spotAt[i][0], spots[i][1] - spotAt[i][1], spots[i][2] - spotAt[i][2]) : 0);
+        const PF = SK.PERF || {}, noAll = !!PF.noShadowMaps;
         let fresh = false;
-        for (let i = 0; i < 4; i++) if (spots[i] && (force || gone(i) > RADII[i] * 0.6 || turned(viewDir[i]) > 0.08)) { now(i); if (!i) fresh = true; }
-        if (!job) { let most = 1, who = -1; for (let i = 0; i < 4; i++) { const k = spots[i] ? Math.max(gone(i) / STEP[i], turned(viewDir[i]) / LAG[i]) : 0; if (k > most) { most = k; who = i; } } if (who >= 0) job = begin(who); }      /* whichever lags the most: the finest one first, always, let the wide ones fall behind until they had to be done at one blow */
-        if (job && tick % 3) { const L_ = SK.STEPLOG; if (L_) L_.job = 'map' + job.i + '.' + job.n; into(spare, job.vp, draw, job.i, job.n, SLICES[job.i]); if (++job.n >= SLICES[job.i]) { const j = job; job = null; finish(j); } }
+        if (!noAll && !PF.noShadowFull) for (let i = 0; i < 4; i++) if (spots[i] && (force || gone(i) > RADII[i] * 0.6 || turned(viewDir[i]) > 0.08)) { now(i); if (!i) fresh = true; }
+        if (!noAll && !PF.noShadowFull && !PF.noShadowJob) { if (!job) { let most = 1, who = -1; for (let i = 0; i < 4; i++) { const k = spots[i] ? Math.max(gone(i) / STEP[i], turned(viewDir[i]) / LAG[i]) : 0; if (k > most) { most = k; who = i; } } if (who >= 0) job = begin(who); }      /* whichever lags the most: the finest one first, always, let the wide ones fall behind until they had to be done at one blow */
+          if (job && tick % 3) { const L_ = SK.STEPLOG; if (L_) L_.job = 'map' + job.i + '.' + job.n; into(spare, job.vp, draw, job.i, job.n, SLICES[job.i]); if (++job.n >= SLICES[job.i]) { const j = job; job = null; finish(j); } } }
         half.set(RADII); if (!spots[0]) { half[0] = 1e-6; spotAt[0] = [1e9, 0, 1e9]; }
-        else if (fresh || tick % 3 === 0) { copyDepth(still, layer[0]); into(layer[0], stillVp, draw, 0, -1); at.set(stillAt, 0); views.set(stillView, 0); }
+        else { /* what sways, over the still map, every picture and with the picture's own wind: once in three it stood still for two pictures */
+          if (!noAll && !PF.noSway) { if (!PF.noCopy) copyDepth(still, layer[0]); into(layer[0], stillVp, draw, 0, -1); } at.set(stillAt, 0); views.set(stillView, 0); }
         if (!spots[0]) skyEyeOn = 0;
-        else if (fresh || !skyEyeOn || tick % 3 === 1) {
+        else if (!noAll && !PF.noSkyEye && (fresh || !skyEyeOn || tick % 3 === 1)) {
           const r = 12, c = M.transformPoint(skyView, spots[0]), texel = r * 2 / MAP; c[0] = Math.round(c[0] / texel) * texel; c[1] = Math.round(c[1] / texel) * texel;
-          skyEye.set(M.multiply(M.create(), M.ortho(M.create(), c[0] - r, c[0] + r, c[1] - r, c[1] + r, -c[2] - 10, -c[2] + 14), skyView)); into(6, skyEye, draw, 0, -2); skyEyeOn = 1;
+          skyEye.set(M.multiply(M.create(), M.ortho(M.create(), c[0] - r, c[0] + r, c[1] - r, c[1] + r, -c[2] - 10, -c[2] + 14), skyView)); into(6, skyEye, draw, 0, -2, 1, true); skyEyeOn = 1;
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       },

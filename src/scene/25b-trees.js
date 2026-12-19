@@ -162,8 +162,25 @@ void main(){
     float in_ = smoothstep(0.95, 0.25, length(o_)); vSun *= max(exp(-1.15 * way_), 0.34) * mix(1.0, 0.82 + 0.34 * clump_, 0.35 + 0.65 * smoothstep(0.1, 0.5, way_)) * 1.15; vSun = clamp(vSun, 0.0, 1.0); vAo *= mix(1.0, 0.74, in_) * (0.95 + 0.10 * clump_);
   }
   if (leaf) { vSun *= 1.0 - uThin; vAo *= 1.0 - 0.8 * uThin; }      /* fewer and larger cards shade each other less than the many they stand for */
-  /* from thirty steps on no leaf is seen by itself, and the crown is one body: the very sum its picture is made by */
-  if (leaf && uStill < 0.5) { float vol_ = smoothstep(30.0, 80.0, distance(world, uCamPos)); if (vol_ > 0.0) { vec3 n_; float open_, own_; tr_body(at_ - uEggAt, back(uSunAt) / vec3(stout_, 1.0, stout_), uEgg, aColor.a, n_, open_, own_); if (uBrickOn > 0.5) tr_bricks(at_ - uEggAt, back(uSunAt), uBrickLo, uBrickSize, aColor.a, open_, own_); vSun = mix(vSun, own_, vol_); vAo = mix(vAo, open_, vol_); vNormal = normalize(mix(vNormal, turn(n_), 0.6 * vol_)); } }
+  /* Small broadleaf shrubs have no trunk-based crown (uCrownUp). Use their measured
+     leaf envelope even up close. Keep the twig normals and the baked gaps between leaves. */
+  if (leaf && uStill < 0.5) {
+    float vol_ = smoothstep(30.0, 80.0, distance(world, uCamPos));
+    bool shrub = uCrownUp <= 0.0 && uEgg.z < 0.5;
+    if (shrub || vol_ > 0.0) {
+      vec3 n_; float open_, own_;
+      tr_body(at_ - uEggAt, back(uSunAt) / vec3(stout_, 1.0, stout_), uEgg, aColor.a, n_, open_, own_);
+      if (shrub) {
+        vSun *= mix(0.35, 1.0, own_);
+        vAo *= mix(0.60, 1.0, open_);
+      }
+      if (vol_ > 0.0) {
+        if (uBrickOn > 0.5) tr_bricks(at_ - uEggAt, back(uSunAt), uBrickLo, uBrickSize, aColor.a, open_, own_);
+        vSun = mix(vSun, own_, vol_); vAo = mix(vAo, open_, vol_);
+        vNormal = normalize(mix(vNormal, turn(n_), 0.6 * vol_));
+      }
+    }
+  }
 #endif
   vFade = iB.zw; vOwn = fract(own * 7.31 + ph_);
 #ifdef WOOD
@@ -370,7 +387,15 @@ void main(){
 ${LEAF}
 in vec3 vPos;
 ${SK.GLSL_GAPS}
-void main(){ if (vLeaf > 0.5) { if (sk_gapAt(vPos)) discard; float lod = max(tr_lod(), 0.0); if (texture(uTreeC, tr_at()).a * tr_keep(lod) < 0.45) discard;      /* a pinhole between two leaves is a spot of sun on the ground: do not close it */ } }`;
+void main(){
+  if (vLeaf > 0.5) {
+    /* A shaft in the forest thins the canopy. Retain some actual twigs in
+       the shadow map, chosen by their stable card ID, even within the shaft. */
+    float lod = max(tr_lod(), 0.0);
+    float coverage = texture(uTreeC, tr_at()).a * tr_keep(lod);
+    if (coverage < 0.45 || (vOwn > 0.18 && sk_gapAt(vPos))) discard;
+  }
+}`;
 
   /* ---------- light: one function for every level ---------- */
 
@@ -603,7 +628,7 @@ void main(){
 uniform mat4 uViewProj;
 ${CARD}
 ${SK.GLSL_GAPS}
-void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) discard; vec3 hit_ = vMid + turn(vAt + vEye * deep) * vec3(vTurn.z, 1.0, vTurn.z) * vExt; if (sk_gapAt(hit_)) discard; vec4 clip = uViewProj * vec4(hit_, 1.0); gl_FragDepth = clamp(0.5 + 0.5 * clip.z / clip.w, 0.0, 1.0); }`;
+void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) discard; vec3 hit_ = vMid + turn(vAt + vEye * deep) * vec3(vTurn.z, 1.0, vTurn.z) * vExt; if (gp_h(floor(vFlat * 3.0) + vOwn) > 0.18 && sk_gapAt(hit_)) discard; vec4 clip = uViewProj * vec4(hit_, 1.0); gl_FragDepth = clamp(0.5 + 0.5 * clip.z / clip.w, 0.0, 1.0); }`;
 
   /* ---------- reading the file ---------- */
 
@@ -807,7 +832,7 @@ void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) di
       *steps(frame) {
         const cam = frame.camPos, k = SK.clamp(((frame.lod || frame.proj)[5] || 1.73) / 1.73, 0.85, 2.4), off = SK.OFF || {}, only = SK.treeLevel;      /* treeLevel 0..2: everything at one level, to compare them */
         focal = (frame.lod || frame.proj)[5] * engine.size[1] * 0.5; SK.crownBricks.bind(gl, frame.sky); planesOf(frame.viewProj); begin(); last.near = last.mid = last.far = 0;
-        const gone = SK.clamp((frame.time - clock) / 0.33, 0, 0.7); clock = frame.time; round++;
+        clock = frame.time; round++;
         for (const c of cells) c.d = Math.hypot(c.x - cam[0], c.y - cam[1], c.z - cam[2]) - c.r; nearFirst(cells);
         for (const c of cells) {
           const seen = inView(c.x, c.y, c.z, c.r); if (!seen) continue;
@@ -817,17 +842,20 @@ void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) di
             if (SK.treeOnly !== undefined && r !== SK.treeOnly) continue;      /* one tree alone, for laying its levels side by side (tools/lod) */
             const o = r * 8; if (seen < 2 && !inView(info[o], info[o + 1], info[o + 2], info[o + 3])) continue;
             const d = Math.max(0, Math.hypot(info[o] - cam[0], Math.max(0, cam[1] - info[o + 7]), info[o + 2] - cam[2]) - info[o + 6]), kind = Math.floor(rows[r * 12 + 11]), g = T[kind].group;
-            /* Each level gives way to the next in a third of a second, once, and then stands whole. Shared out over a stretch of the way, as it was,
-               whole rows of trees stood there half one and half the other, full of holes like a sieve */
+            /* Which level, by how big the tree is on the screen (k: the field of view; ePic: points). Within 8 % either side of each line both levels are drawn and the
+               coarser one comes in with the distance, the same in every picture; it was a dissolve of a third of a second, begun anew whenever the tree had been out of sight for three pictures */
             const e0 = info[o + 4], e1 = info[o + 5];
             /* its picture takes over where that has as many points as the screen would give the tree: nearer it would be soft, farther the leaves are paid for and not seen */
             const ePic = SK.clamp(2 * info[o + 3] * focal / (g ? 190 : 230) / k, e1 * 0.9, e1 * 4.6) * lone[r];
-            const was = level[r]; let to = LV;
-            for (let j = 0; j < LV; j++) { const e = (j === 0 ? e0 : j === 1 ? e1 : j === 2 ? Math.min(e1 * 2.1, ePic * 0.8) : ePic) * k * (was < 0 ? 1 : was <= j ? 1.04 : 0.96); if (only !== undefined ? only <= j : d < e) { to = j; break; } }
-            if (was < 0 || frame.cut || only !== undefined || looked[r] < round - 3) { level[r] = to; share[r] = 1; }
-            else { if (share[r] < 1) share[r] = Math.min(1, share[r] + gone); if (share[r] >= 1 && to !== was) { before[r] = was; level[r] = to; share[r] = 0.3; } }
-            looked[r] = round; const a_ = share[r], lv = level[r], put = (j, from, upTo) => { push(j < LV ? j * V + kind : PICS + g, r, from, upTo, d); if (j >= LV) last.far++; else if (j) last.mid++; else last.near++; };
-            put(lv, 0, a_ >= 1 ? 1.01 : a_); if (a_ < 1) put(before[r], a_, 1.01);
+            const E = (j) => (j === 0 ? e0 : j === 1 ? e1 : j === 2 ? Math.min(e1 * 2.1, ePic * 0.8) : ePic) * k; let to = LV;
+            for (let j = 0; j < LV; j++) if (only !== undefined ? only <= j : d < E(j)) { to = j; break; }
+            level[r] = to; looked[r] = round; const put = (j, from, upTo) => { push(j < LV ? j * V + kind : PICS + g, r, from, upTo, d); if (j >= LV) last.far++; else if (j) last.mid++; else last.near++; };
+            let fine = -1, coarse = -1, s = 1;      /* s: the coarser level's share */
+            if (only === undefined && !frame.cut) {
+              if (to > 0 && d < E(to - 1) * 1.08) { fine = to - 1; coarse = to; s = 0.5 + 0.5 * (d / E(to - 1) - 1) / 0.08; }      /* just past a line */
+              else if (to < LV && d > E(to) * 0.92) { fine = to; coarse = to + 1; s = 0.5 * (d / E(to) - 0.92) / 0.08; }      /* nearing the next */
+            }
+            if (fine < 0) put(to, 0, 1.01); else { s = SK.clamp(s, 0, 1); if (s > 0.004) put(coarse, 0, s); if (s < 0.996) put(fine, s, 1.01); }
           }
         }
         tally = 0; drawn = 0; hand();
@@ -861,14 +889,15 @@ void main(){ vec3 c; vec4 s; float deep; if (!look(vEye, 1, 0.5, c, s, deep)) di
               if (of > 1 && r % of !== slice) continue;      /* by its own number, never by its turn in the list: the list is sorted anew as one walks, and between two slices a tree fell out, so its shadow came and went */
               const o = r * 8; if (!inView(info[o], info[o + 1], info[o + 2], info[o + 3])) continue;
               const kind = Math.floor(rows[r * 12 + 11]), d = Math.hypot(info[o] - cam[0], info[o + 2] - cam[2]);
-              if (wide > 130) push(PICS + T[kind].group, r, 0, 1.01, d); else push((wood && (wide < 34 || d < 62) || wide < 14 && info[o + 7] - rows[r * 12 + 1] < 5 ? 0 : wide < 34 ? V : wide < 110 ? 2 * V : 3 * V) + kind, r, 0, 1.01, d);
+              const seenAt = level[r];      /* the level the eye has it at: the shadow is thrown by the same shape (a picture before the eye: the coarsest boughs). A tree the eye has not met yet goes by the map's width, as before */
+              if (wide > 130) push(PICS + T[kind].group, r, 0, 1.01, d); else push((wood && (wide < 34 || d < 62) || wide < 14 && info[o + 7] - rows[r * 12 + 1] < 5 ? 0 : seenAt >= 0 ? Math.min(seenAt, LV - 1) * V : wide < 34 ? V : wide < 110 ? 2 * V : 3 * V) + kind, r, 0, 1.01, d);
             }
           }
           hand();
         };
         choose(true);
         tally = 0; drawn = 0; focal = 1024 / wide; gl.disable(gl.CULL_FACE); clean(); const wood = engine.lighting.woods && engine.lighting.woods(), gaps = (p) => { if (wood) unit(12, gl.TEXTURE_2D_ARRAY, wood); p.set('uGapWood', 12).set('uGapSun', wood ? [sun[0], sun[1], sun[2]] : [0, 0, 0]); }; TOWARD[0] = sun[0]; TOWARD[1] = sun[1]; TOWARD[2] = sun[2]; TOWARD[3] = 0;
-        if (wide <= 130) { for (const p of [sunBarkP, sunP]) p.use().set('uViewProj', vp).set('uCamPos', cam).set('uTime', 40).set('uWind', frame.wind).set('uStep', 0).set('uStill', 0).set('uFace', SK.treeFace).set('uToward', TOWARD).set('uTreeC', 13); sunBarkP.use(); gaps(sunBarkP); SK.GROUND.bind(gl, sunBarkP); meshes(sunBarkP, 'bark'); clean(); choose(false); sunP.use(); unit(13, gl.TEXTURE_2D_ARRAY, texC); gaps(sunP); meshes(sunP, 'leaves'); }
+        if (wide <= 130) { for (const p of [sunBarkP, sunP]) p.use().set('uViewProj', vp).set('uCamPos', cam).set('uTime', frame.time).set('uWind', frame.wind).set('uStep', 0).set('uStill', 0).set('uFace', SK.treeFace).set('uToward', TOWARD).set('uTreeC', 13); sunBarkP.use(); gaps(sunBarkP); SK.GROUND.bind(gl, sunBarkP); meshes(sunBarkP, 'bark'); clean(); choose(false); sunP.use(); unit(13, gl.TEXTURE_2D_ARRAY, texC); gaps(sunP); meshes(sunP, 'leaves'); }
         else { cardSunP.use().set('uViewProj', vp).set('uCamPos', cam).set('uFlat', sun).set('uPicC', 13).set('uPicS', 14); gaps(cardSunP); pictures(cardSunP, 0, PICS); pictures(cardSunP, 1, PICS + 1); }
         clean(); gl.bindVertexArray(null);
         engine.stats.shadowCalls += drawn; engine.stats.shadowTriangles += tally;

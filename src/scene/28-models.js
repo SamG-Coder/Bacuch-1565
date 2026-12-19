@@ -100,7 +100,10 @@
           for (const s of boxes) { if (!SK.m4.visible(pl, s.lo, s.hi)) continue; for (const t of s.list) { if (t.cell && (index > 0 || !t.near)) continue; if (!t.k.o.shadow || (frame.roofs && t.k.o.airy) /* a sheet on four poles is open on every side: it throws a shadow but makes no dark room */ || (frame.roofs && t.r < 1.3) /* a bench or a barrel under the eaves: between it and the roof there is air, and the map of heights, which knows one top and one underside, would make a pillar of it */ || t.r < [0.05, 0.12, 0.35, 1.2][index] || !inside(pl, t)) continue; const n = t.k.o.levels.length; /* near by a thing throws the shadow of the very mesh one sees: a coarser one stands a finger's breadth before the stones and darkens them in blocks */
               let seen = n - 1; if (index < 2) { const d = Math.max(0, Math.hypot(t.c[0] - cam[0], t.c[1] - cam[1], t.c[2] - cam[2]) / zoom - t.k.r * 0.5), R = t.k.o.reach, wide = SK.clamp(t.big, 0.8, 1.6); seen = 0; while (seen < n - 1 && d > R[seen] * 0.78 * wide * 1.06 + 1.5) seen++; }      /* by its distance: this map is painted before the picture has chosen */
               t.k.out[index < 2 && seen && t.k.o.cast ? n : seen].push(t, 1); } }
-          const p = engine.programs.depthInst, S = engine.programs.depthSolid; p.use().set('uViewProj', vp).set('uTime', frame.time).set('uWind', frame.wind).set('uFoliage', 10); S.use().set('uViewProj', vp); const o = flush(p, S); engine.stats.shadowCalls += o[0]; engine.stats.shadowTriangles += o[1];
+          const p = engine.programs.depthInst, S = engine.programs.depthSolid; p.use().set('uViewProj', vp).set('uTime', frame.time).set('uWind', frame.wind).set('uFoliage', 10); S.use().set('uViewProj', vp);
+          /* both programs write depth alone: colour buffers off for them, or Direct3D refuses the draw ("active draw buffers with missing fragment shader outputs", known issue 11) */
+          gl.drawBuffers([gl.NONE]);      /* every caller binds a depth-only framebuffer of its own (the sun's sheets, the lamps', the roofs'), so this is never the screen; no asking the driver what is bound, which waits for it */
+          const o = flush(p, S); engine.stats.shadowCalls += o[0]; engine.stats.shadowTriangles += o[1];
         },
       });
     },

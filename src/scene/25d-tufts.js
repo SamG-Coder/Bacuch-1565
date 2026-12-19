@@ -279,10 +279,10 @@
   vData = vec4(side, mix(0.16, 1.0, ao) * (1.0 - 0.2 * self_), (culm || spike ? 0.18 : straw ? 0.2 : 0.46) * smoothstep(-0.1, 0.5, t), mix(0.7, 0.94, max(apart * 0.75, fine_)));
   /* The sun reaches into a stand only so far. What stands in it: the way its light has come down through the blades, the tuft next door on the side of the sun,
      and every few steps a thicker clump that lays its shade over all that is behind it. Without these a meadow is one flat green */
-  float way_in = exp(-max(H * 1.02 - c.y, 0.0) / max(uSunDir.y, 0.3) * mix(min(1.5, K_tuftWay), K_tuftWay, smoothstep(6.0, 14.0, dB_))), low_ = 1.0 - smoothstep(0.45, 1.2, c.y / H), lying_ = 0.0, clump_ = 0.0;
+  float way_in = exp(-max(H * 1.02 - c.y, 0.0) / max(uSunDir.y, 0.3) * mix(min(1.5, K_tuftWay), K_tuftWay, (1.0 - sk_grassNear(dB_)))), low_ = 1.0 - smoothstep(0.45, 1.2, c.y / H), lying_ = 0.0, clump_ = 0.0;
   lying_ = lying0 * low_; clump_ = clump0 * mix(0.55, 1.0, low_) * deep;
-  float near_ = 1.0 - smoothstep(7.0, 16.0, dB_);
-  vMore = vec2(mix(max(mix(0.15, 1.0, way_in) * mix(0.85, 1.0, smoothstep(0.08, 0.42, ao)) * (1.0 - 0.45 * self_) * (1.0 - mix(0.15, K_tuftLying, smoothstep(6.0, 14.0, dB_)) * lying_) * (1.0 - mix(0.15, K_tuftClump, smoothstep(6.0, 14.0, dB_)) * clump_), 0.04), mix(K_tuftFoot, 1.12, smoothstep(0.02, 0.45, c.y / H)), near_), mix(0.66, 0.95, apart));
+  float near_ = sk_grassNear(dB_);      /* the shared rule (01-gl) */
+  vMore = vec2(mix(max(mix(0.15, 1.0, way_in) * mix(0.85, 1.0, smoothstep(0.08, 0.42, ao)) * (1.0 - 0.45 * self_) * (1.0 - mix(0.15, K_tuftLying, (1.0 - sk_grassNear(dB_))) * lying_) * (1.0 - mix(0.15, K_tuftClump, (1.0 - sk_grassNear(dB_))) * clump_), 0.04), mix(K_tuftFoot, 1.12, smoothstep(0.02, 0.45, c.y / H)), near_), mix(0.66, 0.95, apart));
   gl_Position = uViewProj * vec4(pos, 1.0);
 }`;
 

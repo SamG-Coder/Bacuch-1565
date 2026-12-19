@@ -749,7 +749,7 @@ void main(){
       /* the last finished picture to the screen, as it looks from where the eye is now. With the eye where it was, it is
          that picture itself, point for point */
       show(time, outW, outH) {
-        if (!shown) return false;
+        if (!shown || (SK.PERF && SK.PERF.noPresent)) return false;
         gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.bindVertexArray(empty); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, outW, outH);
         /* The keenness was set by eye on a screen of two points to the CSS pixel, where a point is too small to see. On an ordinary desktop screen (one to one, 1440p) the same picture reads as soft (owner, 18 December):
            there it is made half as keen again, less in between. Measured on the high road, edges per point: 26.8 -> about 32; the menu's own measure is laid on top as before */
@@ -760,8 +760,8 @@ void main(){
         gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.bindVertexArray(empty);
         for (let u = 8; u < 15; u++) bind(u, null);
         /* occlusion in corners and under things; the next frame's lighting reads it */
-        const mark = engine.prof.mark; mark('corner shade'); const reuseAO = seen.ready && !frame.cut && !frame.moves && (frame.tick & 1) === 1;      /* at rest every second picture will do; on the move it must be the last one */
-        if (reuseAO) { /* last frame's still stands */ } else if (frame.occlusion) {
+        const PF = SK.PERF || {}, mark = engine.prof.mark; mark('corner shade'); const reuseAO = seen.ready && !frame.cut && !frame.moves && (frame.tick & 1) === 1;      /* at rest every second picture will do; on the move it must be the last one */
+        if (reuseAO) { /* last frame's still stands */ } else if (frame.occlusion && !PF.noAO) {
           SK.m4.invert(invProj, frame.proj);
           const own = desk_('ownCorner') > 0.5;
           corners(own);
@@ -785,7 +785,8 @@ void main(){
         mark('air'); if (!air) air = SK.createAir(gl);      /* both made already by early(), unless nobody called it */
         engine.lighting.bindTextures(engine.sky, null, engine.world); air.run(frame, engine); engine.lighting.unbindShadow(); for (let u = 0; u < 8; u++) bind(u, null);
         yield reuseAO ? 0.8 : 7; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false); gl.bindVertexArray(empty);
-        mark('bloom'); down.use().set('uTex', 8);
+        mark('bloom'); if (!PF.noBloom) {
+        down.use().set('uTex', 8);
         let src = { tex: scene.color, w: engine.size[0], h: engine.size[1] };
         for (let i = 0; i < LEVELS; i++) {
           bind(8, src.tex);
@@ -802,7 +803,7 @@ void main(){
           up.set('uTexel', [1 / mips[i].w, 1 / mips[i].h]).set('uWeight', 0.8);
           triangle();
         }
-        gl.disable(gl.BLEND);
+        gl.disable(gl.BLEND); }
         mark('exposure'); bind(8, scene.color);
         into(lumTarget);
         lum.use().set('uTex', 8);
@@ -820,16 +821,17 @@ void main(){
         /* the eye does not take one exposure for the whole view: it looks into the shade and opens,
            looks at the clouds and closes. The broad light and dark of the picture is found apart from
            its detail (a guided filter, so it never bleeds over an edge) and only that is evened out */
-        mark('evening out'); tone.use().set('uTex', 8).set('uMode', 0); bind(8, scene.color); into(toneA); tone.set('uStep', [1 / engine.size[0], 1 / engine.size[1]]); triangle();
+        mark('evening out'); if (!PF.noTone) { tone.use().set('uTex', 8).set('uMode', 0); bind(8, scene.color); into(toneA); tone.set('uStep', [1 / engine.size[0], 1 / engine.size[1]]); triangle();
         const soft = (from, to, x, y, mode) => { bind(8, from.tex); into(to); tone.set('uMode', mode).set('uStep', [x / from.w, y / from.h]); triangle(); };
-        soft(toneA, toneB, 1.6, 0, 1); soft(toneB, toneA, 0, 1.6, 2); soft(toneA, toneB, 1.6, 0, 1); soft(toneB, toneA, 0, 1.6, 1);
+        soft(toneA, toneB, 1.6, 0, 1); soft(toneB, toneA, 0, 1.6, 2); soft(toneA, toneB, 1.6, 0, 1); soft(toneB, toneA, 0, 1.6, 1); }
         mark('grade'); into(graded); bind(13, toneA.tex); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_3D, air.texture);
         bind(8, scene.color); bind(9, mips[0].tex); bind(11, scene.depth); bind(12, exposure[eye].tex);
         final.use(); engine.lighting.rooms(final, frame); final.set('uNight', (SK.noNight ? 0 : 1) * Math.max(frame.sky.stars || 0, 0.5 * (frame.sky.dusk || 0)) * (1 - 0.7 * (SK.indoor ? SK.indoor.k : 0))).set('uDayLess', SK.indoor && SK.indoor.k ? Math.pow(Math.max(1, SK.roomEye || 1), -0.65 * SK.indoor.k) : 1).set('uRoomy', SK.indoor ? SK.indoor.k : 0).set('uLowSun', frame.sky.sunDir ? 1 - SK.smooth(0.25, 0.5, frame.sky.sunDir[1]) : 0).set('uShow', SK.CHECK ? 3 : SK.SHOW || 0).set('uAirSum', 10).set('uGrain', (frame.tick % 32) * 5.588238).set('uTone', 13).set('uScene', 8).set('uBloom', 9).set('uDepth', 11).set('uExposureTex', 12)
           .set('uSunAt', [sunAt[0], sunAt[1], frame.proj[5] / frame.proj[0]]).set('uSunTint', frame.sky.sunDir ? frame.sky.sun.map((v) => v * (!SK.on('flare') ? 0 : frame.flare === undefined ? 1 : frame.flare)) : [0, 0, 0]).set('uAirOff', SK.on('air') ? 0 : 1).set('uBloomK', SK.on('bloom') ? frame.bloom : 0).set('uBias', frame.exposure).set('uWooded', frame.wooded || 0).set('uWhiteDay', whiteDay(SK.WHITE || frame.sky.white || [1, 1, 1])).set('uCamPos', frame.camPos).set('uBack', SK.m4.invert(invViewProj, frame.viewProj) || invViewProj).set('uWhite', whiteOf(((w, k) => (k > 0 ? w.map((v, i) => +(v + (SK.ROOM.white[i] - v) * k).toFixed(3)) : w))(SK.WHITE || frame.sky.white || [1, 1, 1], SK.indoor ? SK.indoor.k : 0))).set('uLin', [frame.proj[10], frame.proj[14]]);
-        triangle(); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_3D, null);
+        if (!PF.noGrade) triangle(); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_3D, null);
         const toScreen = (tex, sharp, own) => { shown = { tex, sharp, own }; };
         if (SK.AA === 'nic') { trailReady = false; toScreen(graded.tex, 0); return; }      /* bare, for the laboratory: many of these laid over one another are the truth (tools/lod_lab) */
+        if (PF.noTemporal) { trailReady = false; toScreen(graded.tex, SK.SHARP === undefined ? 0.35 : SK.SHARP, false); return; }
         if (frame.aa === 'tvar') { mark('edges by shape'); if (!smoothed) smoothed = target(graded.w, graded.h, true); smooth_(graded, smoothed); trailReady = false; toScreen(smoothed.tex, SK.SHARP === undefined ? 0.35 : SK.SHARP); return; }
         if (frame.aa === 'fxaa') {
           if (!smoothed) smoothed = target(graded.w, graded.h, true);

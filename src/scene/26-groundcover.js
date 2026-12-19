@@ -17,7 +17,7 @@
 
   /* kmax: tufts (of other fields, blades) in a full cell. Beyond d0 metres the number falls as (d0/d)^exp, never
      under 'floor' (the whole island is looked at from 40 m). lods: where blades lose joints */
-  const GRASS = { name: 'grass', casts: 14, kmax: 360, d0: 9, exp: 1.12, floor: 0.05, range: 95, lods: [...SK.TUFTS.LODS, 1e9], tall: 1.4 };
+  const GRASS = { name: 'grass', casts: SK.GRASS_CAST, kmax: 360, d0: 9, exp: 1.12, floor: 0.05, range: 95, lods: [...SK.TUFTS.LODS, 1e9], tall: 1.4 };
   const SHARES = [1, 0.82, 0.67, 0.55, 0.45, 0.36, 0.29, 0.23, 0.185, 0.148, 0.118, 0.094, 0.075, 0.06, 0.047, 0.037, 0.029, 0.022, 0.016, 0.011, 0.007];
 
   const HEAD = (G, cell = CELL) => `
@@ -114,7 +114,6 @@ ${prologue.code}
   };
   /* What the blades throw on one another is asked of them as they stand in no wind. Their shadow used to sway with them, but it is painted on one picture in three: it lagged behind, jumped after, and the light
      on the grass at one's feet changed all the time. Standing still it needs no repainting to be right */
-  const still_ = {}, calm = (frame) => { Object.assign(still_, frame); still_.time = 40; return still_; };
   const uncast = (t) => t.replace(/#ifdef CASTER[\s\S]*?#endif\n/, '');
   const BIT = (k) => `(int(flags + 0.5) & ${1 << k}) != 0`;
   const halfGrass = (G) => halves(G, VS_GRASS(G), CELL, SK.TUFTS.cut, SK.TUFTS.keep, '', { helpers: SK.TUFTS.help, code: '', body: SK.TUFTS.cut + uncast(SK.TUFTS.blade).replace('NONE;', SK.TUFTS.none + ';'), cast: SK.TUFTS.cut + SK.TUFTS.blade.replace('NONE;', SK.TUFTS.none + ';') });
@@ -246,7 +245,7 @@ void main(){
   /* ---------- what stands above the sward ----------
      flowering culms of the big grasses with their own heads, broad reed leaves, and the
      crops: wheat with ears, flax in flower. Which, where and how thick comes from the map. */
-  const TALL = { name: 'tallgrass', casts: 16, kmax: 1150, d0: 9, exp: 1.3, floor: 0.06, range: 95, lods: [5.5, 20, 1e9], tall: 1.9 };
+  const TALL = { name: 'tallgrass', casts: SK.GRASS_CAST, kmax: 1150, d0: 9, exp: 1.3, floor: 0.06, range: 95, lods: [5.5, 20, 1e9], tall: 1.9 };
   const tallShapes = () => [[0, 0.22, 0.46, 0.66, 0.74].concat(Array.from({ length: 30 }, (_, i) => 0.745 + (i + (i & 1 ? 0.62 : 0)) * 0.0082)), [0, 0.4, 0.74, 0.8, 0.87, 0.94], [0, 0.74, 0.87]].map((ts) => {
     const v = [], i = [];
     /* near by the head is cut into spikelets, left and right in turn; further off a plain spindle */
@@ -503,15 +502,16 @@ void main(){
       return { vao, big, count: s.i.length };
     });
     /* the image of blades (see halves): four words of four, one texel a blade */
-    let sheet = null, sunSheet = null; const BH = cfg.rows;
+    /* the blades seen from the sun reach out to the second map now (SK.GRASS_CAST), not 14 m: six times the room */
+    let sheet = null, sunSheet = null; const BH = cfg.rows, SUN_ROWS = 48;
     if (split) for (const forSun_ of split.cast ? [false, true] : [false]) {
-      const tex = [0, 1, 2, 3].map(() => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, BW, forSun_ ? 8 : BH); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; });
+      const tex = [0, 1, 2, 3].map(() => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, BW, forSun_ ? SUN_ROWS : BH); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; });
       gl.bindTexture(gl.TEXTURE_2D, null);
       const fbo = gl.createFramebuffer(), all = [0, 1, 2, 3].map((i) => gl.COLOR_ATTACHMENT0 + i); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); tex.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, all[i], gl.TEXTURE_2D, t, 0)); gl.drawBuffers(all); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       const vao = gl.createVertexArray(), buffer = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       for (const i of [1, 2]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 1) * 16); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null);
-      const R_ = forSun_ ? 8 : BH, ids = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, ids); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16UI, BW, R_); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.bindTexture(gl.TEXTURE_2D, null);
-      const one = { ids, list: new Uint16Array(BW * R_), used: 0, tex, fbo, all, vao, buffer, rows: forSun_ ? 8 : BH, quads: 0, data: new Float32Array((forSun_ ? 200 : MAXCELLS) * 24), program: sheet ? sheet.program : new SK.Program(gl, VS_BAKE, split.bake, cfg.name + '-once') };
+      const R_ = forSun_ ? SUN_ROWS : BH, ids = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, ids); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16UI, BW, R_); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.bindTexture(gl.TEXTURE_2D, null);
+      const one = { ids, list: new Uint16Array(BW * R_), used: 0, tex, fbo, all, vao, buffer, rows: forSun_ ? SUN_ROWS : BH, quads: 0, data: new Float32Array((forSun_ ? 1600 : MAXCELLS) * 24), program: sheet ? sheet.program : new SK.Program(gl, VS_BAKE, split.bake, cfg.name + '-once') };
       if (forSun_) sunSheet = one; else sheet = one;
     }
     /* one set of lists for the picture, one for the sun's map: both are in use at once */
@@ -526,6 +526,8 @@ void main(){
       sieve(x, z, from, k, p.ids); p.to = k; return p;
     };
     const min = [0, 0, 0], max = [0, 0, 0], sunSix = SK.m4.sixPlanes();
+    /* LOD of each cell as last drawn for the eye. It changes only 8 % past the line, so a cell on the line does not flick back and forth, and the sun is given the very same one */
+    const lodKept = new Map(), lowSun = SK.PROFILE.key !== 'ultra';
     let packed = 0, packedSun = 0;
     const EVERYWHERE = new Float32Array(16); EVERYWHERE[15] = 1;
     return {
@@ -551,14 +553,17 @@ void main(){
           if (planes && !SK.m4.visible(planes, min, max)) continue;
           found.push({ d, x, z, c });
         }
-        found.sort((a, b) => a.d - b.d); asked = 0;
+        found.sort((a, b) => a.d - b.d); asked = 0; const zoom_ = SK.clamp(((frame.lod || frame.proj)[5] || 1.73) / 1.73, 0.7, 4); if (!sun && lodKept.size > 20000) lodKept.clear();
         for (const c of found) {
           const need = cfg.kmax * fAt(c.d);
           if (need < 1) continue;
           let b = counts.length - 1;
           while (b > 0 && counts[b] < need) b--;
-          let l = 0;
-          while (c.d > cfg.lods[l]) l++;
+          /* by how big it is on the screen: the distance as at the usual field of view */
+          const de = c.d / zoom_, was = lodKept.get(c.c); let l = 0;
+          while (de > cfg.lods[l]) l++;
+          if (sun) { if (was !== undefined) l = was; if (lowSun) l = Math.min(geos.length - 1, l + 1); }      /* the sun takes what the eye has; Medium and the phone a level coarser */
+          else { if (was !== undefined && l > was && de <= cfg.lods[was] * 1.08) l = was; else if (was !== undefined && l < was && de >= cfg.lods[was - 1] * 0.92) l = was; lodKept.set(c.c, l); }
           /* of its first so many blades these pass: the shortest run that holds them */
           let p = sheet_ && sieve && !SK.COVER.loose ? pass(c.c, c.x, c.z, counts[b]) : null, n_ = 0, to = counts[b]; if (p) { if (p.to === to) n_ = p.ids.length; else { let lo = 0, hi = p.ids.length; while (lo < hi) { const m = (lo + hi) >> 1; if (p.ids[m] < to) lo = m + 1; else hi = m; } n_ = lo; } if (!n_) continue; while (b + 1 < counts.length && counts[b + 1] >= n_) b++; }
           lists[l * counts.length + b].cells.push(c.x, c.z, to, p ? p.ids : null, n_);
@@ -588,8 +593,9 @@ void main(){
       standing() { const n = sheet.used, rows = Math.ceil(n / BW), px = new Uint32Array(BW * rows * 4); let up = 0; gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.fbo); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, BW, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); for (let i = 0; i < n; i++) if (px[i * 4 + 3]) up++; return [n, up]; },
       settings(used, frame, sun) { used.set('uKmax', cfg.kmax).set('uD0', cfg.d0).set('uExp', cfg.exp).set('uRange', cfg.range).set('uFloor', cfg.floor).set('uPixel', sun ? 0 : 1.4 / (frame.proj[5] * engine.size[1])); },
       prepare(frame, vp, planes) {
-        packed = this.gather(frame, null, planes); if (packed) this.bake(frame, vp, sheet);
-        if (sunSheet) { packedSun = this.gather(frame, 'all'); if (packedSun) this.bake(calm(frame), EVERYWHERE, sunSheet); }
+        const PF = SK.PERF || {}; if (PF.noGrassPrep || PF['no_' + cfg.name]) return;
+        if (!PF.noGrassEye) { packed = this.gather(frame, null, planes); if (packed) this.bake(frame, vp, sheet); }
+        if (sunSheet && !PF.noGrassSun) { packedSun = this.gather(frame, 'all'); if (packedSun) this.bake(frame, EVERYWHERE, sunSheet); }      /* with the picture's own wind: the shadow sways with the blade */
       },
       bake(frame, vp, sheet) {
         const BH = sheet.rows, quads = sheet.quads, p = sheet.program.use(), G = SK.GROUND;
@@ -605,6 +611,7 @@ void main(){
         gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.depthMask(true); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, null); G.unbind(gl);
       },
       draw(frame, sun) {
+        const PF = SK.PERF || {}; if (PF['no_' + cfg.name] || (sun && PF.noGrassShadow)) return;
         if (sun && !forSun) return;      /* on a slower machine the blades throw no shade of their own */
         const G = SK.GROUND, cam = frame.camPos, mine = sun ? sunSheet : sheet, baked = !!mine, n = baked ? (sun ? packedSun : packed) : this.gather(frame, sun), { lists, data } = sun ? forSun : forEye;
         if (!n) return;
@@ -690,7 +697,10 @@ void main(){
         /* half the kinds on one frame, the other half on the next: the wind is slow enough, and the
            view they are worked out for is a little wider than the picture */
         prepare(frame, vp, planes) { const all = frame.cut || frame.swing, one = frame.tick & 1; if (all || one) grass.prepare(frame, vp, planes); if (all || !one) for (const f of [tall, tufts, carpet]) f.prepare(frame, vp, planes); },
-        sways: true, drawShadow(frame, vp, cascade) { if (cascade === 0) { const f = calm(frame); grass.draw(f, vp); tall.draw(f, vp); carpet.draw(f, vp); } },
+        sways: true, drawShadow(frame, vp, cascade) {
+          /* the finest map and the next: the blades of the second are the same ones, each at the level the eye sees it at, and far off that is the coarse one.
+             Without them the second map had no grass at all, and where the two maps meet the shade of the sward went out */
+          if (cascade < 2) { grass.draw(frame, vp); tall.draw(frame, vp); if (cascade === 0) carpet.draw(frame, vp); } },
         draw(frame) { const q = grass.tally; q.tris = 0; q.blades = 0; q.draws = 0; q.lod.fill(0); q.cells.fill(0); grass.draw(frame); tall.draw(frame); tufts.draw(frame); const c = carpet.tally; c.tris = 0; c.blades = 0; c.draws = 0; c.lod.fill(0); c.cells.fill(0); carpet.draw(frame); },
       });
       /* drawn before the ground, so the earth under the sward is never shaded for nothing

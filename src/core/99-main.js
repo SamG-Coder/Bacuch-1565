@@ -125,7 +125,7 @@
     SK.clock = { get time() { return clock; }, set: setClock, get day() { return dayLong; }, set day(v) { dayLong = v; } }; ctx.camera = camera; ctx.hourName = () => hour;
     const journey = SK.createJourney(ctx, camera); SK.createPanel(ctx, camera, params); SK.createMenu(ctx, camera, params, { resize, map: () => journey.toggle(true) });
     /* the air: mist lies on the low ground round about; in a wood the light stands in shafts */
-    const air = { x: 1e9, z: 1e9, base: 0, wood: 0, want: [0, 0], roof: 0, roofAt: null }, ROUND_ABOUT = [0, 14, 40], OVERHEAD = [1, 7, 12];
+    const air = { x: 1e9, z: 1e9, base: 0, wood: 0, want: [0, 0], roof: 0, roofAt: null, roofWant: 0, askedAt: [1e9, 1e9] }, ROUND_ABOUT = [0, 14, 40], OVERHEAD = [1, 7, 12];
     const breathe = (dt) => {
       const p = camera.pos;
       if (Math.hypot(p[0] - air.x, p[2] - air.z) > 4) {
@@ -134,7 +134,8 @@
         air.want[0] = low; air.want[1] = wood; if (jump) { air.base = low; air.wood = wood; }
       }
       /* The eye answers to the roof over one's own head, not to a wood forty steps away: so from the field the wood is dark, a few steps in it opens, and whoever walks out is dazzled for a moment */
-      { let r = 0; for (let a = 0; a < 8; a++) for (const R of OVERHEAD) r += ctx.land.forest(p[0] + Math.cos(a * 0.785) * R, p[2] + Math.sin(a * 0.785) * R).k > 0.14 ? 1 / 24 : 0; air.roof = air.roof + (r - air.roof) * (1 - Math.exp(-dt * (r > air.roof ? 0.75 : 2.4))); if (!(air.roofAt && Math.hypot(p[0] - air.roofAt[0], p[2] - air.roofAt[1]) < 30)) air.roof = r; if (!air.roofAt) air.roofAt = [0, 0]; air.roofAt[0] = p[0]; air.roofAt[1] = p[2]; }
+      /* the 24 looks at the wood overhead cost a millisecond: asked again only once the walker has gone half a metre, standing still they answer the same */
+      { if (Math.hypot(p[0] - air.askedAt[0], p[2] - air.askedAt[1]) > 0.5) { let n = 0; for (let a = 0; a < 8; a++) for (const R of OVERHEAD) n += ctx.land.forest(p[0] + Math.cos(a * 0.785) * R, p[2] + Math.sin(a * 0.785) * R).k > 0.14 ? 1 / 24 : 0; air.roofWant = n; air.askedAt[0] = p[0]; air.askedAt[1] = p[2]; } const r = air.roofWant; air.roof = air.roof + (r - air.roof) * (1 - Math.exp(-dt * (r > air.roof ? 0.75 : 2.4))); if (!(air.roofAt && Math.hypot(p[0] - air.roofAt[0], p[2] - air.roofAt[1]) < 30)) air.roof = r; if (!air.roofAt) air.roofAt = [0, 0]; air.roofAt[0] = p[0]; air.roofAt[1] = p[2]; }
       const k = 1 - Math.exp(-dt * 0.7); air.base += (air.want[0] - air.base) * k; air.wood += (air.want[1] - air.wood) * k;
     };
     /* the walker, as often as the screen is drawn */
