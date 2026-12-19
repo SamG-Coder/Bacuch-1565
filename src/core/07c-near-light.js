@@ -40,7 +40,7 @@ void main(){
   const DIRS = 40;
   const FS_GATHER = () => `${HEAD()}
 uniform highp sampler3D uReach, uSource; uniform highp sampler2D uFloor; uniform float uTurn;
-layout(location = 0) out vec4 outR; layout(location = 1) out vec4 outG; layout(location = 2) out vec4 outB;
+layout(location = 0) out vec4 outRB; layout(location = 1) out vec4 outG;
 void main(){
   float g0; vec3 p = cell(g0); vec4 R = vec4(0.0), G = R, B = R;
   /* a mesh inside a stem speaks for the air before it: it steps out to where there is least */
@@ -57,7 +57,7 @@ void main(){
     if (T > 0.02) { SKWorld w = sk_wideWorld(q); vec4 e = vec4(1.0, 3.0 * d); vec3 far_ = max(vec3(dot(w.r, e), dot(w.g, e), dot(w.b, e)), 0.25 * vec3(w.r.x, w.g.x, w.b.x)); L += T * mix(d.y > 0.0 ? textureLod(uSkyCube, vec3(d.x, max(d.y, 0.02), d.z), 5.0).rgb * vec3(0.94, 1.0, 1.04) * uSkyK * sk_dark(0.0) : vec3(uGroundBounce * 0.3), far_, w.k); }
     R += L.r * vec4(1.0, d); G += L.g * vec4(1.0, d); B += L.b * vec4(1.0, d);
   }
-  outR = R / ${DIRS}.0; outG = G / ${DIRS}.0; outB = B / ${DIRS}.0;
+  outRB = vec4(R.xz, B.xz) / ${DIRS}.0; outG = G / ${DIRS}.0;
 }`;
 
   SK.createNearLight = (gl, world) => {
@@ -66,7 +66,7 @@ void main(){
     const make = () => {
       const set = () => { gl.activeTexture(gl.TEXTURE15); const S = { source: volume(gl.RGBA16F, gl.HALF_FLOAT, NN)}; gl.bindTexture(gl.TEXTURE_3D, null);
       S.floor = SK.glx.texture(gl, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, width: NN, height: NN, filter: gl.LINEAR }); S.land = SK.glx.texture(gl, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, width: NN, height: NN, data: new Float32Array(NN * NN * 4), filter: gl.LINEAR }); gl.bindTexture(gl.TEXTURE_2D, null); return S; };
-      spare = set(); live = set(); gl.activeTexture(gl.TEXTURE15); T = { matter: volume(gl.RGBA8, gl.UNSIGNED_BYTE, NN), reach: volume(gl.R8, gl.UNSIGNED_BYTE, NN), out: volume(gl.RGBA16F, gl.HALF_FLOAT, NN * 3) }; gl.bindTexture(gl.TEXTURE_3D, null);
+      spare = set(); live = set(); gl.activeTexture(gl.TEXTURE15); T = { matter: volume(gl.RGBA8, gl.UNSIGNED_BYTE, NN), reach: volume(gl.R8, gl.UNSIGNED_BYTE, NN), out: volume(gl.RGBA16F, gl.HALF_FLOAT, NN * 2) }; gl.bindTexture(gl.TEXTURE_3D, null);
       vao = gl.createVertexArray(); fbo = gl.createFramebuffer(); read = gl.createFramebuffer(); P = {}; for (const [n, f] of [['reach', FS_REACH], ['floor', FS_FLOOR], ['source', FS_SOURCE], ['gather', FS_GATHER]]) P[n] = new SK.Program(gl, VS, f(), 'near-' + n);
     };
     /* what stands there: ground, stems, boughs, walls. A little with every picture */
@@ -96,14 +96,14 @@ void main(){
     function* turn(frame, engine, corner, whole) {
       const w = yield* stand(corner); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_3D, T.matter); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, NN, MH, NN, gl.RGBA, gl.UNSIGNED_BYTE, w.out); gl.bindTexture(gl.TEXTURE_3D, null); gl.bindTexture(gl.TEXTURE_2D, spare.land); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NN, NN, gl.RGBA, gl.FLOAT, w.land); gl.bindTexture(gl.TEXTURE_2D, null); yield;
       const use = (n) => { const p = P[n].use(); engine.bindFrame(p); p.set('uMatter', 8).set('uLand', 9).set('uReach', 10).set('uSource', 11).set('uFloor', 12).set('uCorner', corner).set('uBase', w.base); on(8, gl.TEXTURE_3D, T.matter); on(9, gl.TEXTURE_2D, spare.land); return p; };
-      const sheet = (tex, z, i) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + (i || 0), tex, 0, z), begin = (h, n) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, NN, h); gl.drawBuffers(Array.from({ length: n || 1 }, (_, i) => gl.COLOR_ATTACHMENT0 + i)); gl.bindVertexArray(vao); }, end = () => { for (let i = 0; i < 3; i++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, null, 0, 0); for (let u = 8; u < 13; u++) { on(u, gl.TEXTURE_3D, null); on(u, gl.TEXTURE_2D, null); } };
+      const sheet = (tex, z, i) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + (i || 0), tex, 0, z), begin = (h, n) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, NN, h); gl.drawBuffers(Array.from({ length: n || 1 }, (_, i) => gl.COLOR_ATTACHMENT0 + i)); gl.bindVertexArray(vao); }, end = () => { for (let i = 0; i < 2; i++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, null, 0, 0); for (let u = 8; u < 13; u++) { on(u, gl.TEXTURE_3D, null); on(u, gl.TEXTURE_2D, null); } };
       const A = whole ? 1 : 2, B = whole ? 1 : 12;
       for (let s = 0; s < A; s++) { const p = use('reach'); begin(MH); for (let z = s; z < NN; z += A) { sheet(T.reach, z); p.set('uZ', z); gl.drawArrays(gl.TRIANGLES, 0, 3); } end(); yield; }
       { const p = use('floor'); begin(NN); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, spare.floor, 0); p.set('uZ', 0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); end(); }
       { const p = use('source'); on(10, gl.TEXTURE_3D, T.reach); begin(MH); for (let z = 0; z < NN; z++) { sheet(spare.source, z); p.set('uZ', z); gl.drawArrays(gl.TRIANGLES, 0, 3); } end(); } yield;
-      for (let s = 0; s < B; s++) { const p = use('gather').set('uTurn', 0.7); on(10, gl.TEXTURE_3D, T.reach); on(11, gl.TEXTURE_3D, spare.source); on(12, gl.TEXTURE_2D, spare.floor); begin(MH, 3); for (let z = s; z < NN; z += B) { for (let i = 0; i < 3; i++) sheet(T.out, z + i * NN, i); p.set('uZ', z); gl.drawArrays(gl.TRIANGLES, 0, 3); } end(); yield; }
+      for (let s = 0; s < B; s++) { const p = use('gather').set('uTurn', 0.7); on(10, gl.TEXTURE_3D, T.reach); on(11, gl.TEXTURE_3D, spare.source); on(12, gl.TEXTURE_2D, spare.floor); begin(MH, 2); for (let z = s; z < NN; z += B) { for (let i = 0; i < 2; i++) sheet(T.out, z + i * NN, i); p.set('uZ', z); gl.drawArrays(gl.TRIANGLES, 0, 3); } end(); yield; }
       /* into the volume all the rest is in */
-      SK.copySheets(gl, T.out, world.texture, NN, MH, NN * 3, H * LAYERS);      /* drawn: 336 calls of copyTexSubImage3D here held the card twelve seconds under Direct3D (06b) */
+      SK.copySheets(gl, T.out, world.texture, NN, MH, NN * 2, H * LAYERS);      /* drawn: 224 calls of copyTexSubImage3D here held the card twelve seconds under Direct3D (06b) */
       world.near = [corner[0], corner[1], 1 / SIZE, 1]; spare.at = [corner[0], corner[1], w.base, 1]; const was = live; live = spare; spare = was; world.seen = live; world.nearLevel = world.nearNext;
     }
     /* the sun on a stem is not in the cells' own glow (it has a side): for single rays it is laid in, broadly */
